@@ -1,0 +1,61 @@
+# Paramètres du pipeline (suivis par DVC : toute modification relance les étapes concernées)
+
+data:
+  raw_path: data/raw/Base.csv
+  processed_dir: data/processed
+  target: fraud_bool
+  time_col: month
+
+# Découpage temporel : on entraîne sur le passé, on évalue sur le futur
+# (le dataset couvre 8 mois, numérotés de 0 à 7).
+split:
+  train_months: [0, 1, 2, 3, 4]
+  valid_months: [5]    # early stopping et choix du seuil de décision
+  test_months: [6, 7]  # simule la production : jamais utilisés à l'entraînement
+
+features:
+  categorical:
+    - payment_type
+    - employment_status
+    - housing_status
+    - source
+    - device_os
+  # Dans BAF, une valeur négative (souvent -1) signifie « valeur manquante »
+  missing_as_negative:
+    - prev_address_months_count
+    - current_address_months_count
+    - bank_months_count
+    - session_length_in_minutes
+    - device_distinct_emails_8w
+    - intended_balcon_amount
+  # Colonne constante dans Base.csv : aucune information
+  drop:
+    - device_fraud_count
+
+model:
+  early_stopping_rounds: 50
+  params:
+    n_estimators: 2000
+    learning_rate: 0.05
+    num_leaves: 31
+    min_child_samples: 200
+    subsample: 0.8
+    subsample_freq: 1
+    colsample_bytree: 0.7
+    reg_lambda: 1.0
+    scale_pos_weight: 10  # environ 1 % de fraude : on surpondère la classe positive
+    random_state: 42
+    # Même modèle d'une exécution à l'autre, quel que soit le nombre de cœurs
+    deterministic: true
+    force_row_wise: true
+    n_jobs: -1
+    verbose: -1
+
+evaluation:
+  # Métrique de référence du papier BAF : taux de détection (TPR) à 5 % de faux positifs.
+  # Sert aussi à fixer le seuil de décision, sur le mois de validation.
+  target_fpr: 0.05
+  # Équité : comparaison des taux d'erreur entre les moins de 50 ans et les 50 ans et plus
+  fairness:
+    attribute: customer_age
+    threshold: 50   # groupe protégé : clients de 50 ans et plus
