@@ -1,0 +1,104 @@
+# Intégration continue : lint et tests à chaque push et pull request vers develop et main,
+# puis vérification que dvc.lock correspond aux données du stockage partagé.
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+# Un nouveau push annule l'exécution précédente de la même branche
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+
+jobs:
+  tests:
+    name: Lint et tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements-api.txt
+
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt -r requirements-api.txt
+          pip install -e .
+
+      - name: Ruff
+        run: ruff check src tests api
+
+      # Les tests utilisent des données synthétiques : ni Base.csv ni clé DVC nécessaires.
+      # Ceux de l'API sont ignorés ici (pas de modèle) et lancés dans le job `pipeline`.
+      - name: Pytest
+        run: pytest -q
+
+  pipeline:
+    name: Données DVC et dvc.lock
+    needs: tests
+    # Les secrets ne sont pas transmis aux pull requests venant d'un fork
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements-api.txt
+
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt -r requirements-api.txt
+          pip install -e .
+
+      # --local : les clés restent dans .dvc/config.local, sur la machine de CI uniquement
+      - name: Clés du stockage DVC
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+        run: |
+          dvc remote modify --local storage access_key_id "$B2_KEY_ID"
+          dvc remote modify --local storage secret_access_key "$B2_APP_KEY"
+
+      # Échoue si dvc.lock référence un fichier jamais envoyé avec `dvc push`
+      - name: Récupérer données et modèle
+        run: dvc pull
+
+      # L'API charge models/model.joblib au démarrage : testée seulement ici, avec le vrai modèle
+      - name: Tests de l'API avec le vrai modèle
+        run: pytest -q tests/test_api.py
+
+      # Échoue si le code ou les paramètres ont changé sans `dvc repro`.
+      # `register` est exclu : sa sortie (reports/mlflow_run.json) reste locale à chacun.
+      - name: dvc.lock à jour
+        run: |
+          if ! dvc status -q validate split train evaluate; then
+            dvc status validate split train evaluate
+            echo "::error::dvc.lock n'est pas à jour : lancer dvc repro, commiter dvc.lock, puis dvc push"
+            exit 1
+          fi

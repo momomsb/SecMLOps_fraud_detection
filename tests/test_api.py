@@ -7,7 +7,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api import main as api
+from fraud_detection.config import MODEL_PATH
 from fraud_detection.data.synthetic import make_synthetic
+
+# Ces tests démarrent l'API avec le vrai modèle, récupéré par `dvc pull`.
+# En CI, ils tournent dans le job `pipeline`, après le téléchargement du modèle.
+pytestmark = pytest.mark.skipif(not MODEL_PATH.exists(), reason="modèle absent : lancer dvc pull")
 
 
 @pytest.fixture(scope="module")
