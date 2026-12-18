@@ -3,6 +3,8 @@
 Projet du module MLOps : un modèle qui détecte les demandes d'ouverture de compte bancaire
 frauduleuses, et la chaîne MLOps qui l'entoure.
 
+[![CI](https://github.com/momomsb/SecMLOps_fraud_detection/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/momomsb/SecMLOps_fraud_detection/actions/workflows/ci.yml)
+
 ## Données : Bank Account Fraud (BAF), Feedzai, NeurIPS 2022
 
 - 1 million de demandes réparties sur 8 mois (colonne `month`, de 0 à 7) ;
@@ -196,3 +198,6 @@ mlflow ui --backend-store-uri sqlite:///mlflow.db      # puis http://127.0.0.1:5
 Charger le modèle de production :
 
     model = mlflow.sklearn.load_model("models:/baf-fraud-lgbm@champion")
+
+
+## CI: Intégration continue
