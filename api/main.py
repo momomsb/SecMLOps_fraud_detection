@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import Lock
 from time import perf_counter
 
@@ -15,8 +15,6 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
-from fraud_detection.config import METADATA_PATH, MODEL_PATH, PROJECT_ROOT
-
 from api.schemas import (
     ApplicationInput,
     BatchPredictionRequest,
@@ -24,7 +22,7 @@ from api.schemas import (
     ModelInfoResponse,
     PredictionResponse,
 )
-
+from fraud_detection.config import METADATA_PATH, MODEL_PATH, PROJECT_ROOT
 
 # ---------------------------------------------------------------------
 # Fichiers et variables globales
@@ -113,7 +111,7 @@ def save_prediction(features: dict, score: float) -> None:
     """Ajoute une prédiction au journal JSONL."""
 
     record = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "features": features,
         "score": score,
     }
