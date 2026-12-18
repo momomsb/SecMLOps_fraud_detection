@@ -108,8 +108,8 @@ jobs:
       # `register` est exclu : sa sortie (reports/mlflow_run.json) reste locale à chacun.
       - name: dvc.lock à jour
         run: |
-          if ! dvc status -q validate split train evaluate; then
-            dvc status validate split train evaluate
+          if ! dvc status -q validate split train evaluate drift; then
+            dvc status validate split train evaluate drift
             echo "::error::dvc.lock n'est pas à jour : lancer dvc repro, commiter dvc.lock, puis dvc push"
             exit 1
           fi

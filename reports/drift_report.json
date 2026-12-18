@@ -1,0 +1,135 @@
+{
+  "n_reference": 675666,
+  "n_current": 205011,
+  "summary": {
+    "enough_data": true,
+    "n_alert": 6,
+    "n_warning": 0,
+    "score_status": "ok",
+    "drift_detected": true
+  },
+  "score": {
+    "psi": 0.00563,
+    "status": "ok",
+    "mean_reference": 0.06040057447624705,
+    "mean_current": 0.05773750906910851
+  },
+  "features": {
+    "velocity_4w": {
+      "psi": 3.73876,
+      "status": "alert"
+    },
+    "velocity_24h": {
+      "psi": 1.8918,
+      "status": "alert"
+    },
+    "velocity_6h": {
+      "psi": 1.08863,
+      "status": "alert"
+    },
+    "zip_count_4w": {
+      "psi": 0.49092,
+      "status": "alert"
+    },
+    "date_of_birth_distinct_emails_4w": {
+      "psi": 0.39885,
+      "status": "alert"
+    },
+    "credit_risk_score": {
+      "psi": 0.26117,
+      "status": "alert"
+    },
+    "income": {
+      "psi": 0.07867,
+      "status": "ok"
+    },
+    "proposed_credit_limit": {
+      "psi": 0.07053,
+      "status": "ok"
+    },
+    "session_length_in_minutes": {
+      "psi": 0.06264,
+      "status": "ok"
+    },
+    "name_email_similarity": {
+      "psi": 0.0438,
+      "status": "ok"
+    },
+    "bank_branch_count_8w": {
+      "psi": 0.03916,
+      "status": "ok"
+    },
+    "prev_address_months_count": {
+      "psi": 0.03564,
+      "status": "ok"
+    },
+    "housing_status": {
+      "psi": 0.0295,
+      "status": "ok"
+    },
+    "current_address_months_count": {
+      "psi": 0.02736,
+      "status": "ok"
+    },
+    "days_since_request": {
+      "psi": 0.02632,
+      "status": "ok"
+    },
+    "phone_home_valid": {
+      "psi": 0.02473,
+      "status": "ok"
+    },
+    "employment_status": {
+      "psi": 0.023,
+      "status": "ok"
+    },
+    "payment_type": {
+      "psi": 0.0204,
+      "status": "ok"
+    },
+    "customer_age": {
+      "psi": 0.01812,
+      "status": "ok"
+    },
+    "bank_months_count": {
+      "psi": 0.01666,
+      "status": "ok"
+    },
+    "email_is_free": {
+      "psi": 0.016,
+      "status": "ok"
+    },
+    "device_os": {
+      "psi": 0.01186,
+      "status": "ok"
+    },
+    "intended_balcon_amount": {
+      "psi": 0.00878,
+      "status": "ok"
+    },
+    "phone_mobile_valid": {
+      "psi": 0.00775,
+      "status": "ok"
+    },
+    "keep_alive_session": {
+      "psi": 0.00744,
+      "status": "ok"
+    },
+    "device_distinct_emails_8w": {
+      "psi": 0.00202,
+      "status": "ok"
+    },
+    "foreign_request": {
+      "psi": 0.00067,
+      "status": "ok"
+    },
+    "source": {
+      "psi": 0.00018,
+      "status": "ok"
+    },
+    "has_other_cards": {
+      "psi": 4e-05,
+      "status": "ok"
+    }
+  }
+}
