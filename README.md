@@ -155,7 +155,8 @@ dvc plots show     # courbes ROC et précision-rappel (page HTML)
 ├── tests/                    tests unitaires
 ├── .github/workflows/        CI et release
 ├── Dockerfile*               images de l'API et de MLflow
-├── docker-compose.yml        API et MLflow ensemble
+├── configs/                  Prometheus et tableau de bord Grafana
+├── docker-compose.yml        API, MLflow, Prometheus et Grafana ensemble
 ├── params.yaml               paramètres du pipeline
 └── dvc.yaml / dvc.lock       pipeline et empreintes de la dernière exécution
 ```
@@ -234,6 +235,9 @@ docker compose down                 # arrêter
 
 - API : http://localhost:8000/docs
 - MLflow : http://localhost:5000
+- Prometheus : http://localhost:9090
+- Grafana : http://localhost:3000, utilisateur `admin`, mot de passe `admin` par défaut
+  (à changer avec la variable `GRAFANA_ADMIN_PASSWORD`)
 
 L'image de l'API contient le modèle présent dans `models/` au moment de la construction : la
 reconstruire après un changement de modèle. Le serveur MLflow démarre vide. Pour y enregistrer le
@@ -245,13 +249,51 @@ python -m fraud_detection.register
 Remove-Item Env:MLFLOW_TRACKING_URI   # revenir à la base locale
 ```
 
+## Monitoring
+
+**Le service, en temps réel.** Prometheus relève `/metrics` sur l'API toutes les 15 secondes. Grafana
+affiche le tableau de bord « Fraude / API fraude » : état de l'API, nombre de demandes, part à
+vérifier, scores et durée des prédictions. Pour l'alimenter avec de vraies demandes du jeu de test :
+
+```powershell
+python -m fraud_detection.monitoring.simulate --rows 2000
+```
+
+**Les données et le modèle, dans la durée.** `monitoring/drift.py` compare chaque variable, et le
+score du modèle, aux mois d'entraînement avec le PSI (Population Stability Index) : moins de 0,1
+stable, de 0,1 à 0,25 à surveiller, au-delà dérive.
+
+```powershell
+dvc repro                                                # mois 0 à 4 contre mois 6 et 7
+python -m fraud_detection.monitoring.drift --production  # contre les demandes reçues par l'API
+```
+
+Les rapports sont dans `reports/drift_report.html` et `reports/drift_production.html` (ce dernier
+n'est pas commité). Avec `--fail-on-alert`, la commande renvoie le code 1 en cas de dérive, sauf s'il
+y a moins de 500 demandes : le résultat n'est alors pas fiable.
+
+Entre les mois 0 à 4 et les mois 6 et 7, six variables ont dérivé :
+
+| Variable | PSI |
+|---|---|
+| `velocity_4w` | 3,74 |
+| `velocity_24h` | 1,89 |
+| `velocity_6h` | 1,09 |
+| `zip_count_4w` | 0,49 |
+| `date_of_birth_distinct_emails_4w` | 0,40 |
+| `credit_risk_score` | 0,26 |
+
+Le score du modèle, lui, est stable (PSI de 0,006), tout comme la ROC AUC (0,896 au mois 5, 0,891 sur
+le test). Une dérive des variables ne suffit donc pas à justifier un réentraînement : elle indique où
+regarder.
+
 ## Intégration continue
 
 À chaque push et pull request vers `develop` ou `main`, `ci.yml` lance deux jobs :
 
 1. **Lint et tests** : `ruff` et `pytest` sur des données synthétiques ;
 2. **Données DVC et dvc.lock** : `dvc pull`, tests de l'API avec le vrai modèle, puis vérification
-   que `dvc.lock` est à jour (étapes `validate` à `evaluate`).
+   que `dvc.lock` est à jour (toutes les étapes sauf `register`).
 
 Le second job lit les données avec les secrets GitHub `B2_KEY_ID` et `B2_APP_KEY`. Il les garde en
 cache sur GitHub et ne télécharge que les fichiers qui ont changé. Une erreur 403 sur `dvc pull`
