@@ -36,7 +36,7 @@ Python 3.12 ou plus récent.
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt -r requirements-api.txt
 pip install -e .
 ```
 
@@ -44,7 +44,7 @@ Vérifier le code avant chaque commit :
 
 ```powershell
 pytest -q
-ruff check src tests
+ruff check src tests api
 ```
 
 ## Pipeline DVC
@@ -151,7 +151,11 @@ dvc plots show     # courbes ROC et précision-rappel (page HTML)
 ├── models/                   modèle et métadonnées (sorties DVC)
 ├── reports/                  rapports et métriques, suivis par git
 ├── src/fraud_detection/      code du projet
+├── api/                      API FastAPI
 ├── tests/                    tests unitaires
+├── .github/workflows/        CI et release
+├── Dockerfile*               images de l'API et de MLflow
+├── docker-compose.yml        API et MLflow ensemble
 ├── params.yaml               paramètres du pipeline
 └── dvc.yaml / dvc.lock       pipeline et empreintes de la dernière exécution
 ```
@@ -193,11 +197,62 @@ de test et d'équité, rapports, modèle) et ajoute le modèle au registre `baf-
 - `champion` : la version de production, mise à jour seulement si FPR test ≤ 0,06,
   ROC AUC test ≥ 0,85 et ROC AUC au moins égale à celle du champion actuel.
 
+```powershell
 mlflow ui --backend-store-uri sqlite:///mlflow.db      # puis http://127.0.0.1:5000
+```
 
 Charger le modèle de production :
 
     model = mlflow.sklearn.load_model("models:/baf-fraud-lgbm@champion")
 
+## API
 
-## CI: Intégration continue
+L'API (`api/`) charge le modèle et son seuil au démarrage. Il faut donc avoir fait `dvc pull` ou
+`dvc repro` avant.
+
+```powershell
+uvicorn api.main:app --reload       # puis http://127.0.0.1:8000/docs
+```
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| GET | `/health` | état de l'API et du modèle |
+| GET | `/model-info` | version, seuil, variables et métriques du modèle |
+| POST | `/predict` | score d'une demande et décision `accept` ou `review` |
+| POST | `/predict/batch` | même chose pour 1 à 1000 demandes |
+| GET | `/metrics` | métriques au format Prometheus |
+
+Une valeur hors bornes ou une catégorie inconnue est refusée (code 422). Chaque prédiction est
+ajoutée à `logs/predictions.jsonl`, qui contient les demandes reçues et n'est jamais commité.
+
+## Docker
+
+```powershell
+docker compose up -d --build
+docker compose down                 # arrêter
+```
+
+- API : http://localhost:8000/docs
+- MLflow : http://localhost:5000
+
+L'image de l'API contient le modèle présent dans `models/` au moment de la construction : la
+reconstruire après un changement de modèle. Le serveur MLflow démarre vide. Pour y enregistrer le
+modèle actuel :
+
+```powershell
+$env:MLFLOW_TRACKING_URI="http://localhost:5000"
+python -m fraud_detection.register
+Remove-Item Env:MLFLOW_TRACKING_URI   # revenir à la base locale
+```
+
+## Intégration continue
+
+À chaque push et pull request vers `develop` ou `main`, `ci.yml` lance deux jobs :
+
+1. **Lint et tests** : `ruff` et `pytest` sur des données synthétiques ;
+2. **Données DVC et dvc.lock** : `dvc pull`, tests de l'API avec le vrai modèle, puis vérification
+   que `dvc.lock` est à jour (étapes `validate` à `evaluate`).
+
+Le second job lit les données avec les secrets GitHub `B2_KEY_ID` et `B2_APP_KEY`.
+
+Un tag `vX.Y.Z` déclenche `release.yml`, qui crée une release GitHub avec les rapports du modèle.
