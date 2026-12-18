@@ -17,3 +17,9 @@ __pycache__/
 .env
 
 dvc_plots/
+
+# MLflow : base et artefacts locaux
+mlflow.db
+mlruns/
+mlartifacts/
+reports/mlflow_run.json
