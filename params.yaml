@@ -55,3 +55,17 @@ evaluation:
   # Métrique de référence du papier BAF : taux de détection (TPR) à 5 % de faux positifs.
   # Sert aussi à fixer le seuil de décision, sur le mois de validation.
   target_fpr: 0.05
+  # Équité : comparaison des taux d'erreur entre les moins de 50 ans et les 50 ans et plus
+  fairness:
+    attribute: customer_age
+    threshold: 50   # groupe protégé : clients de 50 ans et plus
+
+mlflow:
+  # Base SQLite locale : le registre de modèles exige une base de données
+  tracking_uri: sqlite:///mlflow.db
+  experiment_name: baf-account-opening-fraud
+  registered_model_name: baf-fraud-lgbm
+  # Règles pour qu'une nouvelle version devienne « champion » (le modèle de production)
+  promotion:
+    max_test_fpr: 0.06       # le seuil est fixé à 5 % sur le mois 5 : on tolère un léger écart
+    min_test_roc_auc: 0.85
