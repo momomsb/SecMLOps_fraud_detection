@@ -51,7 +51,7 @@ Git suit le code et de petits fichiers d'empreintes (`Base.csv.dvc`, `dvc.lock`)
 données et les modèles correspondants dans son cache et sur un stockage partagé.
 
 ```powershell
-dvc pull          # récupère données et modèles (une fois le stockage configuré, voir plus bas)
+dvc pull          # récupère données et modèles (clé nécessaire, voir plus bas)
 dvc repro         # relance uniquement les étapes dont une dépendance a changé
 dvc dag           # affiche le graphe des étapes
 ```
@@ -60,18 +60,19 @@ Après un `dvc repro` qui a changé des résultats, il faut commiter `dvc.lock` 
 code, puis faire `dvc push`. Pour revenir à une ancienne version : `git switch` ou
 `git checkout <commit>`, puis `dvc checkout`.
 
-**Sans stockage partagé**, il suffit de placer `Base.csv` dans `data/raw/`, puis de lancer `dvc repro`.
-
-**Configurer le stockage partagé** (exemple avec un bucket compatible S3) :
+**Accéder au stockage partagé** : un bucket privé Backblaze B2, déjà déclaré dans `.dvc/config`.
+Chacun saisit une seule fois sa propre clé :
 
 ```powershell
-dvc remote add -d storage s3://<bucket>/dvc
-dvc remote modify storage endpointurl https://<endpoint>
 # --local écrit les clés dans .dvc/config.local, qui n'est jamais commité
-dvc remote modify --local storage access_key_id <id>
-dvc remote modify --local storage secret_access_key <clé>
-dvc push
+dvc remote modify --local storage access_key_id <keyID>
+dvc remote modify --local storage secret_access_key <applicationKey>
+dvc pull
 ```
+
+Ne jamais oublier `--local` : sans cette option, la clé partirait sur GitHub.
+
+Sans clé, il suffit de placer `Base.csv` dans `data/raw/`, puis de lancer `dvc repro`.
 
 **Ajouter une étape** (évaluation, dérive, etc.) : ajouter un bloc dans `dvc.yaml` avec sa commande
 (`cmd`), ses entrées (`deps`, `params`) et ses sorties (`outs`, `metrics`), puis lancer `dvc repro`.
