@@ -253,6 +253,8 @@ Remove-Item Env:MLFLOW_TRACKING_URI   # revenir à la base locale
 2. **Données DVC et dvc.lock** : `dvc pull`, tests de l'API avec le vrai modèle, puis vérification
    que `dvc.lock` est à jour (étapes `validate` à `evaluate`).
 
-Le second job lit les données avec les secrets GitHub `B2_KEY_ID` et `B2_APP_KEY`.
+Le second job lit les données avec les secrets GitHub `B2_KEY_ID` et `B2_APP_KEY`. Il les garde en
+cache sur GitHub et ne télécharge que les fichiers qui ont changé. Une erreur 403 sur `dvc pull`
+indique en général que le quota quotidien de téléchargement de Backblaze est dépassé.
 
 Un tag `vX.Y.Z` déclenche `release.yml`, qui crée une release GitHub avec les rapports du modèle.
