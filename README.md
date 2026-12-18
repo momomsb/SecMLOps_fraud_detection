@@ -96,7 +96,7 @@ Résultats sur la validation (mois 5), dans `reports/train_metrics.json` :
 | 0,896 | 0,181 | 52,6 % | 5,0 % | 0,2234 |
 
 Ces chiffres sont un peu optimistes, puisque le mois 5 sert aussi à l'early stopping et au choix du
-seuil. La mesure honnête est celle des mois 6 et 7, à produire par l'étape d'évaluation.
+seuil. La mesure honnête est celle des mois 6 et 7, dans la section suivante.
 
 **Utiliser le modèle** depuis une autre partie du projet :
 
@@ -112,6 +112,34 @@ a_verifier = scores >= meta["threshold"]
 
 Pour changer un hyperparamètre : modifier `params.yaml`, lancer `dvc repro`, puis comparer avec
 `dvc metrics diff`.
+
+## Évaluation
+
+L'étape `evaluate` (`evaluate.py`) mesure le modèle sur les mois 6 et 7, jamais vus à l'entraînement.
+Le seuil est lu dans `models/metadata.json` et n'est pas recalculé : on mesure la décision qui serait
+réellement appliquée en production.
+
+| Période | ROC AUC | PR AUC | Rappel au seuil | FPR au seuil |
+|---|---|---|---|---|
+| Mois 6 et 7 | 0,891 | 0,183 | 56,4 % | 5,7 % |
+| Mois 6 | 0,889 | 0,167 | 56,3 % | 6,3 % |
+| Mois 7 | 0,895 | 0,205 | 56,4 % | 5,0 % |
+
+Le classement reste stable, mais la limite de 5 % de faux positifs, fixée sur le mois 5, est dépassée
+au mois 6.
+
+**Équité selon l'âge** (`reports/fairness.json`) : au même seuil, les clients légitimes de 50 ans et
+plus sont signalés à tort environ 3 fois plus souvent que les autres.
+
+| Groupe | FPR | Rappel |
+|---|---|---|
+| Moins de 50 ans | 4,2 % | 49,2 % |
+| 50 ans et plus | 13,2 % | 70,2 % |
+
+```powershell
+dvc metrics show   # métriques de validation et de test
+dvc plots show     # courbes ROC et précision-rappel (page HTML)
+```
 
 ## Structure
 
