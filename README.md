@@ -76,6 +76,42 @@ dvc push
 **Ajouter une étape** (évaluation, dérive, etc.) : ajouter un bloc dans `dvc.yaml` avec sa commande
 (`cmd`), ses entrées (`deps`, `params`) et ses sorties (`outs`, `metrics`), puis lancer `dvc repro`.
 
+## Modèle
+
+- **Variables** (`features.py`) : les valeurs négatives des colonnes concernées deviennent des NaN,
+  que LightGBM gère nativement ; les catégories sont encodées en one-hot ; `month` et
+  `device_fraud_count` (constante) sont exclues. Ce prétraitement est sauvegardé avec le modèle :
+  l'API n'a rien à refaire.
+- **LightGBM** (`train.py`) : `scale_pos_weight` compense le déséquilibre des classes, et l'early
+  stopping suit l'AUC sur le mois 5.
+- **Seuil de décision** : le plus bas qui garde au plus 5 % de faux positifs sur le mois 5. La
+  contrainte est métier : la banque accepte de vérifier au plus 5 % des clients légitimes. Une
+  demande est signalée si `score >= seuil`.
+
+Résultats sur la validation (mois 5), dans `reports/train_metrics.json` :
+
+| ROC AUC | PR AUC | Rappel au seuil | FPR au seuil | Seuil |
+|---|---|---|---|---|
+| 0,896 | 0,181 | 52,6 % | 5,0 % | 0,2234 |
+
+Ces chiffres sont un peu optimistes, puisque le mois 5 sert aussi à l'early stopping et au choix du
+seuil. La mesure honnête est celle des mois 6 et 7, à produire par l'étape d'évaluation.
+
+**Utiliser le modèle** depuis une autre partie du projet :
+
+```python
+import json
+import joblib
+
+model = joblib.load("models/model.joblib")
+meta = json.load(open("models/metadata.json", encoding="utf-8"))
+scores = model.predict_proba(df[meta["input_features"]])[:, 1]
+a_verifier = scores >= meta["threshold"]
+```
+
+Pour changer un hyperparamètre : modifier `params.yaml`, lancer `dvc repro`, puis comparer avec
+`dvc metrics diff`.
+
 ## Structure
 
 ```

@@ -26,3 +26,27 @@ stages:
       - split
     outs:
       - data/processed
+
+  train:
+    cmd: python -m fraud_detection.train
+    deps:
+      - data/processed/train.parquet
+      - data/processed/valid.parquet
+      - src/fraud_detection/config.py
+      - src/fraud_detection/features.py
+      - src/fraud_detection/metrics.py
+      - src/fraud_detection/train.py
+    params:
+      - data
+      - split
+      - features
+      - model
+      - evaluation.target_fpr
+    outs:
+      - models/model.joblib
+      - models/metadata.json
+      - reports/feature_importance.csv:
+          cache: false
+    metrics:
+      - reports/train_metrics.json:
+          cache: false

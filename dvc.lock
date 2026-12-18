@@ -71,3 +71,100 @@ stages:
       md5: cc2ec29f2ba70b632b3c7eba1fabfeb8.dir
       size: 73072709
       nfiles: 3
+  train:
+    cmd: python -m fraud_detection.train
+    deps:
+    - path: data/processed/train.parquet
+      hash: md5
+      md5: 09fb9a244bb4b35aee81d4a61c0f5b35
+      size: 47593118
+    - path: data/processed/valid.parquet
+      hash: md5
+      md5: 103aed69890bca72ffcf517572c2c33b
+      size: 9749282
+    - path: src/fraud_detection/config.py
+      hash: md5
+      md5: 671b17def12ef649c11b3ef433238762
+      size: 1159
+    - path: src/fraud_detection/features.py
+      hash: md5
+      md5: 22590faf8d869dc44e88653205e6177b
+      size: 2812
+    - path: src/fraud_detection/metrics.py
+      hash: md5
+      md5: 9864a37d73a21b66cc2689775f9cee70
+      size: 2473
+    - path: src/fraud_detection/train.py
+      hash: md5
+      md5: 4fbbe2ef6c8446b680fdd2139dd2996d
+      size: 4841
+    params:
+      params.yaml:
+        data:
+          raw_path: data/raw/Base.csv
+          processed_dir: data/processed
+          target: fraud_bool
+          time_col: month
+        evaluation.target_fpr: 0.05
+        features:
+          categorical:
+          - payment_type
+          - employment_status
+          - housing_status
+          - source
+          - device_os
+          missing_as_negative:
+          - prev_address_months_count
+          - current_address_months_count
+          - bank_months_count
+          - session_length_in_minutes
+          - device_distinct_emails_8w
+          - intended_balcon_amount
+          drop:
+          - device_fraud_count
+        model:
+          early_stopping_rounds: 50
+          params:
+            n_estimators: 2000
+            learning_rate: 0.05
+            num_leaves: 31
+            min_child_samples: 200
+            subsample: 0.8
+            subsample_freq: 1
+            colsample_bytree: 0.7
+            reg_lambda: 1.0
+            scale_pos_weight: 10
+            random_state: 42
+            deterministic: true
+            force_row_wise: true
+            n_jobs: -1
+            verbose: -1
+        split:
+          train_months:
+          - 0
+          - 1
+          - 2
+          - 3
+          - 4
+          valid_months:
+          - 5
+          test_months:
+          - 6
+          - 7
+    outs:
+    - path: models/metadata.json
+      hash: md5
+      md5: 0bc6325119da480f6d38c78b020cf4c3
+      size: 1326
+    - path: models/model.joblib
+      hash: md5
+      md5: 37c63905e7ce6ed612dd8cf23b0a0b33
+      size: 1094438
+    - path: reports/feature_importance.csv
+      hash: md5
+      md5: 442b855a21e67691b679c4ad493dddad
+      size: 1855
+    - path: reports/train_metrics.json
+      hash: md5
+      md5: 93f389bb6082e8548de622b5e6239f3a
+      size: 324
