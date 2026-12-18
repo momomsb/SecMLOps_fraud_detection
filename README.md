@@ -3,6 +3,30 @@
 Projet du module MLOps : un modèle qui détecte les demandes d'ouverture de compte bancaire
 frauduleuses, et la chaîne MLOps qui l'entoure.
 
+## Données : Bank Account Fraud (BAF), Feedzai, NeurIPS 2022
+
+- 1 million de demandes réparties sur 8 mois (colonne `month`, de 0 à 7) ;
+- 30 variables anonymisées et bruitées (revenu, âge, ancienneté, vélocité des demandes, appareil, etc.) ;
+- cible `fraud_bool`, environ 1,1 % de fraude : classes très déséquilibrées ;
+- valeurs manquantes codées par des nombres négatifs (`-1`), jamais par NaN.
+
+Source : [Kaggle, sgpjesus/bank-account-fraud-dataset-neurips-2022](https://www.kaggle.com/datasets/sgpjesus/bank-account-fraud-dataset-neurips-2022), fichier `Base.csv`.
+
+**Contrôle** (`data/validate.py`) : colonnes, types, bornes, mois présents, taux de fraude. Une
+erreur arrête le pipeline ; une catégorie inconnue donne un simple avertissement. Le bilan est écrit
+dans `reports/data_validation.json`.
+
+**Découpage par mois** (`data/split.py`) : un découpage aléatoire surestimerait les performances,
+puisqu'en production on prédit toujours le futur.
+
+| Jeu | Mois | Usage |
+|---|---|---|
+| train | 0 à 4 | entraînement |
+| valid | 5 | early stopping et choix du seuil |
+| test | 6 et 7 | évaluation finale, jamais utilisé avant |
+
+Le code refuse un découpage où ces périodes se chevauchent ou ne se suivent pas dans le temps.
+
 ## Installation
 
 Python 3.12 ou plus récent.
