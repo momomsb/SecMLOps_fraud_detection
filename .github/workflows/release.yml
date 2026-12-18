@@ -1,0 +1,29 @@
+# Livraison : un tag vX.Y.Z poussé sur main crée une release GitHub,
+# avec les notes générées depuis les pull requests et les rapports du modèle en pièces jointes.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release GitHub
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Créer la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            reports/train_metrics.json \
+            reports/eval_metrics.json \
+            reports/fairness.json \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag
