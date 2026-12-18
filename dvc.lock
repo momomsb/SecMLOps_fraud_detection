@@ -225,3 +225,64 @@ stages:
       hash: md5
       md5: 2b1cc61610f707ae7533e3d844769946
       size: 2845
+  register:
+    cmd: python -m fraud_detection.register
+    deps:
+    - path: data/processed/test.parquet
+      hash: md5
+      md5: 26ebcd36e016f8f2e311bc0cc2c57eda
+      size: 15730309
+    - path: models/metadata.json
+      hash: md5
+      md5: 0bc6325119da480f6d38c78b020cf4c3
+      size: 1326
+    - path: models/model.joblib
+      hash: md5
+      md5: 37c63905e7ce6ed612dd8cf23b0a0b33
+      size: 1094438
+    - path: reports/eval_metrics.json
+      hash: md5
+      md5: 149dcc0b2bf0f715ff57f513b4c73e1b
+      size: 1415
+    - path: reports/fairness.json
+      hash: md5
+      md5: 494fe03cf16b6089adf5de86c4b85952
+      size: 1150
+    - path: reports/feature_importance.csv
+      hash: md5
+      md5: 442b855a21e67691b679c4ad493dddad
+      size: 1855
+    - path: reports/pr_curve.csv
+      hash: md5
+      md5: c4a36a3cad94bde79d723db1b0a4f861
+      size: 2899
+    - path: reports/roc_curve.csv
+      hash: md5
+      md5: 2b1cc61610f707ae7533e3d844769946
+      size: 2845
+    - path: reports/train_metrics.json
+      hash: md5
+      md5: 93f389bb6082e8548de622b5e6239f3a
+      size: 324
+    - path: src/fraud_detection/config.py
+      hash: md5
+      md5: 671b17def12ef649c11b3ef433238762
+      size: 1159
+    - path: src/fraud_detection/register.py
+      hash: md5
+      md5: 9e831bf3b4a85a272e29f0a31598dbad
+      size: 9740
+    params:
+      params.yaml:
+        mlflow:
+          tracking_uri: sqlite:///mlflow.db
+          experiment_name: baf-account-opening-fraud
+          registered_model_name: baf-fraud-lgbm
+          promotion:
+            max_test_fpr: 0.06
+            min_test_roc_auc: 0.85
+    outs:
+    - path: reports/mlflow_run.json
+      hash: md5
+      md5: 9a2f431688ed9da927ef75b41f6c883a
+      size: 259

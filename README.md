@@ -179,3 +179,20 @@ git switch -c feature/ma-fonctionnalite
 git push -u origin feature/ma-fonctionnalite
 # puis pull request vers develop (et non vers main)
 ```
+
+
+
+## Suivi MLflow et registre de modèles
+
+L'étape `register` enregistre chaque entraînement dans MLflow (paramètres, métriques de validation,
+de test et d'équité, rapports, modèle) et ajoute le modèle au registre `baf-fraud-lgbm` :
+
+- `candidate` : la dernière version enregistrée ;
+- `champion` : la version de production, mise à jour seulement si FPR test ≤ 0,06,
+  ROC AUC test ≥ 0,85 et ROC AUC au moins égale à celle du champion actuel.
+
+mlflow ui --backend-store-uri sqlite:///mlflow.db      # puis http://127.0.0.1:5000
+
+Charger le modèle de production :
+
+    model = mlflow.sklearn.load_model("models:/baf-fraud-lgbm@champion")
