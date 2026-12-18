@@ -35,17 +35,19 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+            requirements-api.txt
 
       - name: Installer les dépendances
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          pip install -r requirements-dev.txt -r requirements-api.txt
           pip install -e .
 
       - name: Ruff
-        run: ruff check src tests
+        run: ruff check src tests api
 
-      # Les tests utilisent des données synthétiques : ni Base.csv ni clé DVC nécessaires
+      # Les tests utilisent des données synthétiques : ni Base.csv ni clé DVC nécessaires.
+      # Ceux de l'API sont ignorés ici (pas de modèle) et lancés dans le job `pipeline`.
       - name: Pytest
         run: pytest -q
 
@@ -66,11 +68,12 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+            requirements-api.txt
 
       - name: Installer les dépendances
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          pip install -r requirements-dev.txt -r requirements-api.txt
           pip install -e .
 
       # --local : les clés restent dans .dvc/config.local, sur la machine de CI uniquement
@@ -85,6 +88,10 @@ jobs:
       # Échoue si dvc.lock référence un fichier jamais envoyé avec `dvc push`
       - name: Récupérer données et modèle
         run: dvc pull
+
+      # L'API charge models/model.joblib au démarrage : testée seulement ici, avec le vrai modèle
+      - name: Tests de l'API avec le vrai modèle
+        run: pytest -q tests/test_api.py
 
       # Échoue si le code ou les paramètres ont changé sans `dvc repro`.
       # `register` est exclu : sa sortie (reports/mlflow_run.json) reste locale à chacun.
