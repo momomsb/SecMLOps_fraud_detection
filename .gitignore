@@ -15,3 +15,5 @@ __pycache__/
 
 # Secrets
 .env
+
+dvc_plots/
