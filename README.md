@@ -152,11 +152,13 @@ dvc plots show     # courbes ROC et précision-rappel (page HTML)
 ├── reports/                  rapports et métriques, suivis par git
 ├── src/fraud_detection/      code du projet
 ├── api/                      API FastAPI
+├── scripts/                  test de l'image Docker avant publication
 ├── tests/                    tests unitaires
 ├── .github/workflows/        CI et release
 ├── Dockerfile*               images de l'API et de MLflow
 ├── configs/                  Prometheus et tableau de bord Grafana
 ├── docker-compose.yml        API, MLflow, Prometheus et Grafana ensemble
+├── docker-compose.prod.yml   même chose avec l'image publiée par la CD
 ├── params.yaml               paramètres du pipeline
 └── dvc.yaml / dvc.lock       pipeline et empreintes de la dernière exécution
 ```
@@ -299,4 +301,33 @@ Le second job lit les données avec les secrets GitHub `B2_KEY_ID` et `B2_APP_KE
 cache sur GitHub et ne télécharge que les fichiers qui ont changé. Une erreur 403 sur `dvc pull`
 indique en général que le quota quotidien de téléchargement de Backblaze est dépassé.
 
-Un tag `vX.Y.Z` déclenche `release.yml`, qui crée une release GitHub avec les rapports du modèle.
+## Livraison continue
+
+Un tag `vX.Y.Z` posé sur `main` déclenche `release.yml` :
+
+1. vérifier que le tag est sur `main` et correspond à la version de `pyproject.toml` ;
+2. récupérer avec DVC le modèle de ce commit et construire l'image de l'API ;
+3. démarrer le conteneur et lui envoyer des demandes (`scripts/smoke_test.sh`) ;
+4. publier l'image sur `ghcr.io/momomsb/secmlops_fraud_detection`, avec le numéro de version et
+   `latest` ;
+5. créer la release GitHub avec les rapports du modèle.
+
+Si une étape échoue, rien n'est publié ensuite.
+
+**Livrer une version**, une fois la branche `release/X.Y.Z` fusionnée dans `main` :
+
+```powershell
+git switch main
+git pull
+git tag -a vX.Y.Z -m "Version X.Y.Z"
+git push origin vX.Y.Z
+```
+
+**Déployer la version publiée**, depuis un clone du dépôt, avec Docker mais sans Python ni DVC :
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+Pour revenir à une version précédente, définir `API_VERSION` (par exemple
+`$env:API_VERSION="0.1.0"`), puis relancer la même commande.
