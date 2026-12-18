@@ -85,6 +85,15 @@ jobs:
           dvc remote modify --local storage access_key_id "$B2_KEY_ID"
           dvc remote modify --local storage secret_access_key "$B2_APP_KEY"
 
+      # Évite de retélécharger environ 290 Mo à chaque passage : le quota gratuit de Backblaze
+      # est d'environ 1 Go par jour. Si les données changent, seuls les nouveaux fichiers le sont.
+      - name: Cache des données DVC
+        uses: actions/cache@v5
+        with:
+          path: .dvc/cache
+          key: dvc-${{ hashFiles('dvc.lock', 'data/raw/Base.csv.dvc') }}
+          restore-keys: dvc-
+
       # Échoue si dvc.lock référence un fichier jamais envoyé avec `dvc push`
       - name: Récupérer données et modèle
         run: dvc pull
