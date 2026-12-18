@@ -6,13 +6,12 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Données et modèles : versionnés par DVC, pas par git
-/data/raw/*
-!/data/raw/.gitkeep
-!/data/raw/*.dvc
+# Données et modèles : versionnés par DVC, pas par git.
+# Ne pas écrire `/data/raw/*` : DVC sauterait tout le dossier, donc Base.csv.dvc, sans prévenir.
+/data/raw/*.csv
 /data/processed/
-/models/*
-!/models/.gitkeep
+/models/*.joblib
+/models/*.json
 
 # Secrets
 .env
