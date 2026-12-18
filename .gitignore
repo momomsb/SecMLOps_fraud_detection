@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Données et modèles : versionnés par DVC, pas par git
+/data/raw/*
+!/data/raw/.gitkeep
+!/data/raw/*.dvc
+/data/processed/
+/models/*
+!/models/.gitkeep
+
+# Secrets
+.env
