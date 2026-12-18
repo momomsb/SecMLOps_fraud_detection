@@ -1,0 +1,6 @@
+[core]
+    remote = storage
+['remote "storage"']
+    url = s3://secmlops-fraud-dvc/dvc
+    endpointurl = https://s3.eu-central-003.backblazeb2.com
+    region = eu-central-003
