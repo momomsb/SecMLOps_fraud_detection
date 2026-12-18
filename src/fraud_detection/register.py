@@ -69,19 +69,24 @@ def tracking_uri(mlflow_params: dict) -> str:
 
 
 def setup_experiment(uri: str, experiment_name: str, artifact_root: Path = ARTIFACT_ROOT) -> str:
-    """Branche MLflow sur `uri` et crée l'expérience si besoin.
-
-    L'emplacement des artefacts est fixé à la création : sinon MLflow écrirait dans un
-    dossier `mlruns/` du répertoire courant, quel qu'il soit.
-    """
+    """Configure MLflow en mode local ou avec un serveur distant."""
     mlflow.set_tracking_uri(uri)
+
     experiment = mlflow.get_experiment_by_name(experiment_name)
+
     if experiment is None:
-        experiment_id = mlflow.create_experiment(
-            experiment_name, artifact_location=Path(artifact_root).resolve().as_uri()
-        )
+        if uri.startswith(("http://", "https://")):
+            # Le serveur MLflow gère lui-même le stockage des artefacts.
+            experiment_id = mlflow.create_experiment(experiment_name)
+        else:
+            # En mode local, on conserve le dossier mlartifacts du projet.
+            experiment_id = mlflow.create_experiment(
+                experiment_name,
+                artifact_location=Path(artifact_root).resolve().as_uri()
+            )
     else:
         experiment_id = experiment.experiment_id
+
     mlflow.set_experiment(experiment_id=experiment_id)
     return experiment_id
 
