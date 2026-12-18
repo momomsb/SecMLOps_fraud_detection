@@ -270,8 +270,8 @@ stages:
       size: 1159
     - path: src/fraud_detection/register.py
       hash: md5
-      md5: 9e831bf3b4a85a272e29f0a31598dbad
-      size: 9740
+      md5: 93317204ca04564c652783e96d60817f
+      size: 9897
     params:
       params.yaml:
         mlflow:
@@ -284,5 +284,5 @@ stages:
     outs:
     - path: reports/mlflow_run.json
       hash: md5
-      md5: 9a2f431688ed9da927ef75b41f6c883a
+      md5: 0d1ec5ad479408959d072e6f0ba1e00d
       size: 259
