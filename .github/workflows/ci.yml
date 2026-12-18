@@ -94,9 +94,11 @@ jobs:
           key: dvc-${{ hashFiles('dvc.lock', 'data/raw/Base.csv.dvc') }}
           restore-keys: dvc-
 
-      # Échoue si dvc.lock référence un fichier jamais envoyé avec `dvc push`
+      # `dvc checkout` n'utilise que le cache, alors que `dvc pull` contacte toujours Backblaze :
+      # on ne l'appelle donc que s'il manque des fichiers.
+      # Échoue si dvc.lock référence un fichier jamais envoyé avec `dvc push`.
       - name: Récupérer données et modèle
-        run: dvc pull
+        run: dvc checkout || dvc pull
 
       # L'API charge models/model.joblib au démarrage : testée seulement ici, avec le vrai modèle
       - name: Tests de l'API avec le vrai modèle
