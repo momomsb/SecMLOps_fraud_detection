@@ -105,6 +105,28 @@ def test_predict_batch(client):
     assert len(read_logs()) == previous_count + 3
 
 
+def test_batch_calls_model_once_and_matches_single_predictions(client, monkeypatch):
+    df = make_synthetic(n_rows=20, seed=7)
+    applications = df.drop(columns=["fraud_bool", "month"]).to_dict(orient="records")
+    singles = [client.post("/predict", json=a).json() for a in applications]
+
+    calls = []
+    real_model = api.model
+
+    class SpyModel:
+        def predict_proba(self, X):
+            calls.append(len(X))
+            return real_model.predict_proba(X)
+
+    monkeypatch.setattr(api, "model", SpyModel())
+    response = client.post("/predict/batch", json={"applications": applications})
+
+    assert calls == [20]  # un seul appel pour tout le lot
+    batch = response.json()["predictions"]
+    assert [p["decision"] for p in batch] == [p["decision"] for p in singles]
+    assert [p["fraud_score"] for p in batch] == pytest.approx([p["fraud_score"] for p in singles])
+
+
 def test_reject_invalid_application(client, sample_application):
     sample_application["income"] = 2.0
 
