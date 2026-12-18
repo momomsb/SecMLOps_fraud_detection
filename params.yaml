@@ -5,3 +5,10 @@ data:
   processed_dir: data/processed
   target: fraud_bool
   time_col: month
+
+# Découpage temporel : on entraîne sur le passé, on évalue sur le futur
+# (le dataset couvre 8 mois, numérotés de 0 à 7).
+split:
+  train_months: [0, 1, 2, 3, 4]
+  valid_months: [5]    # early stopping et choix du seuil de décision
+  test_months: [6, 7]  # simule la production : jamais utilisés à l'entraînement
