@@ -1,0 +1,7 @@
+# Paramètres du pipeline (suivis par DVC : toute modification relance les étapes concernées)
+
+data:
+  raw_path: data/raw/Base.csv
+  processed_dir: data/processed
+  target: fraud_bool
+  time_col: month
