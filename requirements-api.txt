@@ -1,0 +1,15 @@
+
+# Dépendances du modèle
+numpy==2.5.5
+pandas==3.1.2
+scikit-learn==1.7.2
+lightgbm==4.7.0
+joblib==1.6.0
+
+# API REST
+fastapi==0.115.12
+uvicorn[standard]==0.34.2
+pydantic==2.11.5
+
+# Métriques Prometheus
+prometheus-client==0.22.1
