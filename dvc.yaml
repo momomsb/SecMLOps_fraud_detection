@@ -78,3 +78,22 @@ stages:
           cache: false
           x: recall
           y: precision
+  register:
+    cmd: python -m fraud_detection.register
+    deps:
+      - models/model.joblib
+      - models/metadata.json
+      - data/processed/test.parquet
+      - reports/train_metrics.json
+      - reports/eval_metrics.json
+      - reports/fairness.json
+      - reports/feature_importance.csv
+      - reports/roc_curve.csv
+      - reports/pr_curve.csv
+      - src/fraud_detection/config.py
+      - src/fraud_detection/register.py
+    params:
+      - mlflow
+    outs:
+      - reports/mlflow_run.json:
+          cache: false
