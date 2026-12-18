@@ -55,3 +55,7 @@ evaluation:
   # Métrique de référence du papier BAF : taux de détection (TPR) à 5 % de faux positifs.
   # Sert aussi à fixer le seuil de décision, sur le mois de validation.
   target_fpr: 0.05
+  # Équité : comparaison des taux d'erreur entre les moins de 50 ans et les 50 ans et plus
+  fairness:
+    attribute: customer_age
+    threshold: 50   # groupe protégé : clients de 50 ans et plus
