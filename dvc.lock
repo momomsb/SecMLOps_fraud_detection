@@ -1,0 +1,73 @@
+schema: '2.0'
+stages:
+  validate:
+    cmd: python -m fraud_detection.data.validate
+    deps:
+    - path: data/raw/Base.csv
+      hash: md5
+      md5: 47b16cd0c697d1c6439efc145ae70124
+      size: 213427735
+    - path: src/fraud_detection/config.py
+      hash: md5
+      md5: 671b17def12ef649c11b3ef433238762
+      size: 1159
+    - path: src/fraud_detection/data/validate.py
+      hash: md5
+      md5: f4025a9b0a5edc76558820c2c181580b
+      size: 4511
+    - path: src/fraud_detection/schema.py
+      hash: md5
+      md5: ef3abe65a20a19afabc0e2419d7573bf
+      size: 2030
+    params:
+      params.yaml:
+        data.raw_path: data/raw/Base.csv
+    outs:
+    - path: reports/data_validation.json
+      hash: md5
+      md5: 16ff5f98b36dc99cf4e974e838cc834a
+      size: 890
+  split:
+    cmd: python -m fraud_detection.data.split
+    deps:
+    - path: data/raw/Base.csv
+      hash: md5
+      md5: 47b16cd0c697d1c6439efc145ae70124
+      size: 213427735
+    - path: reports/data_validation.json
+      hash: md5
+      md5: 16ff5f98b36dc99cf4e974e838cc834a
+      size: 890
+    - path: src/fraud_detection/config.py
+      hash: md5
+      md5: 671b17def12ef649c11b3ef433238762
+      size: 1159
+    - path: src/fraud_detection/data/split.py
+      hash: md5
+      md5: f139bfe3c2100f3282308c06a4f8268d
+      size: 2067
+    params:
+      params.yaml:
+        data:
+          raw_path: data/raw/Base.csv
+          processed_dir: data/processed
+          target: fraud_bool
+          time_col: month
+        split:
+          train_months:
+          - 0
+          - 1
+          - 2
+          - 3
+          - 4
+          valid_months:
+          - 5
+          test_months:
+          - 6
+          - 7
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: cc2ec29f2ba70b632b3c7eba1fabfeb8.dir
+      size: 73072709
+      nfiles: 3

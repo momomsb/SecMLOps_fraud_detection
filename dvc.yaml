@@ -1,0 +1,28 @@
+# Pipeline reproductible : `dvc repro` ne relance que les étapes dont les
+# dépendances (données, code, paramètres) ont changé.
+stages:
+  validate:
+    cmd: python -m fraud_detection.data.validate
+    deps:
+      - data/raw/Base.csv
+      - src/fraud_detection/config.py
+      - src/fraud_detection/schema.py
+      - src/fraud_detection/data/validate.py
+    params:
+      - data.raw_path
+    outs:
+      - reports/data_validation.json:
+          cache: false
+
+  split:
+    cmd: python -m fraud_detection.data.split
+    deps:
+      - data/raw/Base.csv
+      - reports/data_validation.json  # rien n'est découpé tant que le contrôle n'est pas passé
+      - src/fraud_detection/config.py
+      - src/fraud_detection/data/split.py
+    params:
+      - data
+      - split
+    outs:
+      - data/processed
