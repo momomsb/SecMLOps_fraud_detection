@@ -270,8 +270,8 @@ stages:
       size: 1159
     - path: src/fraud_detection/register.py
       hash: md5
-      md5: 9e831bf3b4a85a272e29f0a31598dbad
-      size: 9740
+      md5: 93317204ca04564c652783e96d60817f
+      size: 9897
     params:
       params.yaml:
         mlflow:
@@ -284,5 +284,65 @@ stages:
     outs:
     - path: reports/mlflow_run.json
       hash: md5
-      md5: 9a2f431688ed9da927ef75b41f6c883a
+      md5: 0d1ec5ad479408959d072e6f0ba1e00d
       size: 259
+  drift:
+    cmd: python -m fraud_detection.monitoring.drift
+    deps:
+    - path: data/processed/test.parquet
+      hash: md5
+      md5: 26ebcd36e016f8f2e311bc0cc2c57eda
+      size: 15730309
+    - path: data/processed/train.parquet
+      hash: md5
+      md5: 09fb9a244bb4b35aee81d4a61c0f5b35
+      size: 47593118
+    - path: models/model.joblib
+      hash: md5
+      md5: 37c63905e7ce6ed612dd8cf23b0a0b33
+      size: 1094438
+    - path: src/fraud_detection/config.py
+      hash: md5
+      md5: 671b17def12ef649c11b3ef433238762
+      size: 1159
+    - path: src/fraud_detection/monitoring/drift.py
+      hash: md5
+      md5: 075bc546e7ef70b76ac4796f3fc51eab
+      size: 8810
+    params:
+      params.yaml:
+        data:
+          raw_path: data/raw/Base.csv
+          processed_dir: data/processed
+          target: fraud_bool
+          time_col: month
+        features:
+          categorical:
+          - payment_type
+          - employment_status
+          - housing_status
+          - source
+          - device_os
+          missing_as_negative:
+          - prev_address_months_count
+          - current_address_months_count
+          - bank_months_count
+          - session_length_in_minutes
+          - device_distinct_emails_8w
+          - intended_balcon_amount
+          drop:
+          - device_fraud_count
+        monitoring:
+          psi_bins: 10
+          psi_warning: 0.1
+          psi_alert: 0.25
+          min_rows: 500
+    outs:
+    - path: reports/drift_report.html
+      hash: md5
+      md5: cdbce98e3eaced3bd32cdc2c374bed44
+      size: 3576
+    - path: reports/drift_report.json
+      hash: md5
+      md5: 570ff836b1e8af530c6762ce8367759c
+      size: 2584

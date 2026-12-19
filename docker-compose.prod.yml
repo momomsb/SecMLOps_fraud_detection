@@ -1,0 +1,7 @@
+# Déploiement : utilise l'image publiée par la CD au lieu de la construire sur place.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# API_VERSION choisit la version (par exemple 0.1.0) ; par défaut, la dernière publiée.
+services:
+  api:
+    image: ghcr.io/momomsb/secmlops_fraud_detection:${API_VERSION:-latest}
+    build: !reset null

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Rapport de dérive</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; color: #222; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border-bottom: 1px solid #ddd; padding: 6px 8px; text-align: left; }
+th { background: #f5f5f5; }
+</style></head><body>
+<h1>Rapport de dérive (PSI)</h1>
+<p>Référence : 675666 lignes. Données récentes : 205011 lignes.</p>
+<p>Score du modèle : PSI = 0.0056, <b style="color:#2e7d32">stable</b>
+(score moyen : 0.0604 puis 0.0577).</p>
+<p>Variables : 6 en dérive, 0 à surveiller.</p>
+<table>
+<tr><th>Variable</th><th>PSI</th><th>Statut</th></tr>
+<tr><td>velocity_4w</td><td>3.7388</td><td><b style="color:#c62828">dérive</b></td></tr>
+<tr><td>velocity_24h</td><td>1.8918</td><td><b style="color:#c62828">dérive</b></td></tr>
+<tr><td>velocity_6h</td><td>1.0886</td><td><b style="color:#c62828">dérive</b></td></tr>
+<tr><td>zip_count_4w</td><td>0.4909</td><td><b style="color:#c62828">dérive</b></td></tr>
+<tr><td>date_of_birth_distinct_emails_4w</td><td>0.3988</td><td><b style="color:#c62828">dérive</b></td></tr>
+<tr><td>credit_risk_score</td><td>0.2612</td><td><b style="color:#c62828">dérive</b></td></tr>
+<tr><td>income</td><td>0.0787</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>proposed_credit_limit</td><td>0.0705</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>session_length_in_minutes</td><td>0.0626</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>name_email_similarity</td><td>0.0438</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>bank_branch_count_8w</td><td>0.0392</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>prev_address_months_count</td><td>0.0356</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>housing_status</td><td>0.0295</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>current_address_months_count</td><td>0.0274</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>days_since_request</td><td>0.0263</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>phone_home_valid</td><td>0.0247</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>employment_status</td><td>0.0230</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>payment_type</td><td>0.0204</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>customer_age</td><td>0.0181</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>bank_months_count</td><td>0.0167</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>email_is_free</td><td>0.0160</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>device_os</td><td>0.0119</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>intended_balcon_amount</td><td>0.0088</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>phone_mobile_valid</td><td>0.0077</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>keep_alive_session</td><td>0.0074</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>device_distinct_emails_8w</td><td>0.0020</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>foreign_request</td><td>0.0007</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>source</td><td>0.0002</td><td><b style="color:#2e7d32">stable</b></td></tr>
+<tr><td>has_other_cards</td><td>0.0000</td><td><b style="color:#2e7d32">stable</b></td></tr>
+</table>
+<p>PSI inférieur à 0,1 : stable. De 0,1 à 0,25 : à surveiller. Au-delà : dérive.</p>
+</body></html>

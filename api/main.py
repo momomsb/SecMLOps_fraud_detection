@@ -107,73 +107,75 @@ app = FastAPI(
 # Fonctions internes
 # ---------------------------------------------------------------------
 
-def save_prediction(features: dict, score: float) -> None:
-    """Ajoute une prédiction au journal JSONL."""
+def save_predictions(applications: list[dict], scores: list[float]) -> None:
+    """Ajoute les prédictions au journal JSONL, une ligne par demande."""
 
-    record = {
-        "timestamp": datetime.now(UTC).isoformat(),
-        "features": features,
-        "score": score,
-    }
+    timestamp = datetime.now(UTC).isoformat()
+    lines = [
+        json.dumps(
+            {"timestamp": timestamp, "features": features, "score": score}, ensure_ascii=False
+        )
+        + "\n"
+        for features, score in zip(applications, scores, strict=True)
+    ]
 
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     with LOG_LOCK:
         with open(LOG_PATH, "a", encoding="utf-8") as file:
-            file.write(json.dumps(record, ensure_ascii=False) + "\n")
+            file.writelines(lines)
 
 
-def predict_application(application: ApplicationInput) -> PredictionResponse:
-    """Calcule le score de fraude pour une demande."""
+def predict_applications(applications: list[ApplicationInput]) -> list[PredictionResponse]:
+    """Calcule les scores de fraude en un seul appel au modèle, quel que soit le nombre."""
 
     if model is None or metadata is None:
         raise HTTPException(status_code=503, detail="Modèle non disponible.")
 
-    features = application.model_dump()
+    features = [application.model_dump() for application in applications]
 
     # Le modèle utilise 29 variables.
     # device_fraud_count est accepté par l'API, mais exclu de l'entraînement.
-    input_features = metadata["input_features"]
-
     try:
-        row = {name: features[name] for name in input_features}
+        dataframe = pd.DataFrame(features)[metadata["input_features"]]
     except KeyError as exc:
         raise HTTPException(
             status_code=500,
-            detail=f"Variable absente des données du modèle : {exc.args[0]}",
+            detail=f"Variables absentes des données du modèle : {exc.args[0]}",
         ) from exc
-
-    dataframe = pd.DataFrame([row])
 
     start = perf_counter()
 
     try:
-        score = float(model.predict_proba(dataframe)[0, 1])
+        scores = [float(score) for score in model.predict_proba(dataframe)[:, 1]]
     except Exception as exc:
         raise HTTPException(
             status_code=500,
             detail="Erreur pendant la prédiction.",
         ) from exc
 
-    duration = perf_counter() - start
+    # Durée d'un appel au modèle : une observation par requête, lot ou demande seule.
+    INFERENCE_SECONDS.observe(perf_counter() - start)
 
     threshold = float(metadata["threshold"])
-    decision = "review" if score >= threshold else "accept"
+    predictions = []
 
-    # Mise à jour des métriques.
-    PREDICTIONS_TOTAL.labels(decision=decision).inc()
-    FRAUD_SCORE.observe(score)
-    INFERENCE_SECONDS.observe(duration)
+    for score in scores:
+        decision = "review" if score >= threshold else "accept"
+        PREDICTIONS_TOTAL.labels(decision=decision).inc()
+        FRAUD_SCORE.observe(score)
+        predictions.append(
+            PredictionResponse(
+                fraud_score=score,
+                threshold=threshold,
+                decision=decision,
+                model_version=metadata["model_version"],
+            )
+        )
 
-    # Une ligne JSONL par demande évaluée.
-    save_prediction(features, score)
+    save_predictions(features, scores)
 
-    return PredictionResponse(
-        fraud_score=score,
-        threshold=threshold,
-        decision=decision,
-        model_version=metadata["model_version"],
-    )
+    return predictions
 
 
 # ---------------------------------------------------------------------
@@ -211,17 +213,14 @@ def model_info():
 def predict(application: ApplicationInput):
     """Prédit le risque de fraude d'une demande."""
 
-    return predict_application(application)
+    return predict_applications([application])[0]
 
 
 @app.post("/predict/batch", response_model=BatchPredictionResponse)
 def predict_batch(request: BatchPredictionRequest):
     """Prédit le risque de fraude pour plusieurs demandes."""
 
-    predictions = [
-        predict_application(application)
-        for application in request.applications
-    ]
+    predictions = predict_applications(request.applications)
 
     return BatchPredictionResponse(
         predictions=predictions,
