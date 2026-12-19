@@ -22,6 +22,7 @@ from api.schemas import (
     ModelInfoResponse,
     PredictionResponse,
 )
+from fraud_detection import __version__
 from fraud_detection.config import METADATA_PATH, MODEL_PATH, PROJECT_ROOT
 
 # ---------------------------------------------------------------------
@@ -98,7 +99,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Fraud Detection API",
     description="API de prédiction de fraude à l'ouverture de compte.",
-    version="1.0.0",
+    version=__version__,
     lifespan=lifespan,
 )
 
