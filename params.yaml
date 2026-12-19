@@ -59,6 +59,7 @@ evaluation:
   fairness:
     attribute: customer_age
     threshold: 50   # groupe protégé : clients de 50 ans et plus
+  drift_psi_threshold: 0.2
 
 mlflow:
   # Base SQLite locale : le registre de modèles exige une base de données
@@ -69,3 +70,4 @@ mlflow:
   promotion:
     max_test_fpr: 0.06       # le seuil est fixé à 5 % sur le mois 5 : on tolère un léger écart
     min_test_roc_auc: 0.85
+    min_age_fpr_ratio: 0.25  # bloque la promotion si l'écart de FPR par âge dépasse 4x

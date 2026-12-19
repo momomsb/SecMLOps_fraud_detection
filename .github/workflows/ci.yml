@@ -46,6 +46,12 @@ jobs:
       - name: Ruff
         run: ruff check src tests api
 
+      - name: Analyse statique de sécurité
+        run: bandit -q -r src api --severity-level medium --confidence-level medium
+
+      - name: Audit des dépendances Python
+        run: pip-audit -r requirements-dev.txt -r requirements-api.txt
+
       # Les tests utilisent des données synthétiques : ni Base.csv ni clé DVC nécessaires.
       # Ceux de l'API sont ignorés ici (pas de modèle) et lancés dans le job `pipeline`.
       - name: Pytest
@@ -89,8 +95,56 @@ jobs:
       - name: Récupérer données et modèle
         run: dvc pull
 
+      - name: Construire les images pour le scan
+        run: |
+          docker build -f Dockerfile -t fraud-api:ci .
+          docker build -f Dockerfile.mlflow -t fraud-mlflow:ci .
+
+      - name: Scanner l'image API
+        uses: aquasecurity/trivy-action@0.31.0
+        with:
+          image-ref: fraud-api:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Scanner l'image MLflow
+        uses: aquasecurity/trivy-action@0.31.0
+        with:
+          image-ref: fraud-mlflow:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Générer les SBOM des images
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD:/workspace" -w /workspace \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.59.1 image --format cyclonedx \
+            --output /workspace/fraud-api.sbom.cdx.json fraud-api:ci
+          docker run --rm -v "$PWD:/workspace" -w /workspace \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.59.1 image --format cyclonedx \
+            --output /workspace/fraud-mlflow.sbom.cdx.json fraud-mlflow:ci
+
+      - name: Publier les SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-sbom
+          path: "*.sbom.cdx.json"
+          if-no-files-found: error
+
       # L'API charge models/model.joblib au démarrage : testée seulement ici, avec le vrai modèle
       - name: Tests de l'API avec le vrai modèle
+        if: github.event_name != 'pull_request'
+        env:
+          MODEL_REQUIRE_SIGNATURE: "true"
+          MODEL_SIGNING_KEY: ${{ secrets.MODEL_SIGNING_KEY }}
         run: pytest -q tests/test_api.py
 
       # Échoue si le code ou les paramètres ont changé sans `dvc repro`.

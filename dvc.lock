@@ -13,8 +13,8 @@ stages:
       size: 1159
     - path: src/fraud_detection/data/validate.py
       hash: md5
-      md5: f4025a9b0a5edc76558820c2c181580b
-      size: 4511
+      md5: b2e560d03a99b4ef59d5e52c0e29b893
+      size: 6693
     - path: src/fraud_detection/schema.py
       hash: md5
       md5: ef3abe65a20a19afabc0e2419d7573bf
@@ -25,8 +25,8 @@ stages:
     outs:
     - path: reports/data_validation.json
       hash: md5
-      md5: 16ff5f98b36dc99cf4e974e838cc834a
-      size: 890
+      md5: de81686823d29cd581a418b74fb517e6
+      size: 1120
   split:
     cmd: python -m fraud_detection.data.split
     deps:
@@ -36,8 +36,8 @@ stages:
       size: 213427735
     - path: reports/data_validation.json
       hash: md5
-      md5: 16ff5f98b36dc99cf4e974e838cc834a
-      size: 890
+      md5: de81686823d29cd581a418b74fb517e6
+      size: 1120
     - path: src/fraud_detection/config.py
       hash: md5
       md5: 671b17def12ef649c11b3ef433238762
@@ -94,10 +94,14 @@ stages:
       hash: md5
       md5: 9864a37d73a21b66cc2689775f9cee70
       size: 2473
+    - path: src/fraud_detection/security.py
+      hash: md5
+      md5: 0cf9d5da2742a304e6a1e43a6fa96943
+      size: 2932
     - path: src/fraud_detection/train.py
       hash: md5
-      md5: 4fbbe2ef6c8446b680fdd2139dd2996d
-      size: 4841
+      md5: eea9f929f4acf2b302ee8713804db5b5
+      size: 5394
     params:
       params.yaml:
         data:
@@ -154,11 +158,11 @@ stages:
     outs:
     - path: models/metadata.json
       hash: md5
-      md5: 0bc6325119da480f6d38c78b020cf4c3
-      size: 1326
+      md5: b91cfe39d1c198f1c1b11324c8807a51
+      size: 1476
     - path: models/model.joblib
       hash: md5
-      md5: 37c63905e7ce6ed612dd8cf23b0a0b33
+      md5: 0bda730b670b24e2048bdb53d2d453c3
       size: 1094438
     - path: reports/feature_importance.csv
       hash: md5
@@ -175,26 +179,38 @@ stages:
       hash: md5
       md5: 26ebcd36e016f8f2e311bc0cc2c57eda
       size: 15730309
+    - path: data/processed/train.parquet
+      hash: md5
+      md5: 09fb9a244bb4b35aee81d4a61c0f5b35
+      size: 47593118
     - path: models/metadata.json
       hash: md5
-      md5: 0bc6325119da480f6d38c78b020cf4c3
-      size: 1326
+      md5: b91cfe39d1c198f1c1b11324c8807a51
+      size: 1476
     - path: models/model.joblib
       hash: md5
-      md5: 37c63905e7ce6ed612dd8cf23b0a0b33
+      md5: 0bda730b670b24e2048bdb53d2d453c3
       size: 1094438
     - path: src/fraud_detection/config.py
       hash: md5
       md5: 671b17def12ef649c11b3ef433238762
       size: 1159
+    - path: src/fraud_detection/drift.py
+      hash: md5
+      md5: 6d3b38d5c5ccc089014a52efd02c196f
+      size: 3723
     - path: src/fraud_detection/evaluate.py
       hash: md5
-      md5: 4c367719ec1e98140588fa1e308c2d3a
-      size: 6754
+      md5: 17cc5575b566be390e6ae52ed8428ca9
+      size: 7495
     - path: src/fraud_detection/metrics.py
       hash: md5
       md5: 9864a37d73a21b66cc2689775f9cee70
       size: 2473
+    - path: src/fraud_detection/security.py
+      hash: md5
+      md5: 0cf9d5da2742a304e6a1e43a6fa96943
+      size: 2932
     params:
       params.yaml:
         data:
@@ -202,6 +218,7 @@ stages:
           processed_dir: data/processed
           target: fraud_bool
           time_col: month
+        evaluation.drift_psi_threshold: 0.2
         evaluation.fairness:
           attribute: customer_age
           threshold: 50
@@ -209,9 +226,13 @@ stages:
         - 6
         - 7
     outs:
+    - path: reports/drift.json
+      hash: md5
+      md5: cff37c61417c5a35275251bff6c43464
+      size: 9167
     - path: reports/eval_metrics.json
       hash: md5
-      md5: 149dcc0b2bf0f715ff57f513b4c73e1b
+      md5: 39cc3179b2c4352cccd3fa9697ea82b2
       size: 1415
     - path: reports/fairness.json
       hash: md5
@@ -234,15 +255,23 @@ stages:
       size: 15730309
     - path: models/metadata.json
       hash: md5
-      md5: 0bc6325119da480f6d38c78b020cf4c3
-      size: 1326
+      md5: b91cfe39d1c198f1c1b11324c8807a51
+      size: 1476
     - path: models/model.joblib
       hash: md5
-      md5: 37c63905e7ce6ed612dd8cf23b0a0b33
+      md5: 0bda730b670b24e2048bdb53d2d453c3
       size: 1094438
+    - path: reports/data_validation.json
+      hash: md5
+      md5: de81686823d29cd581a418b74fb517e6
+      size: 1120
+    - path: reports/drift.json
+      hash: md5
+      md5: cff37c61417c5a35275251bff6c43464
+      size: 9167
     - path: reports/eval_metrics.json
       hash: md5
-      md5: 149dcc0b2bf0f715ff57f513b4c73e1b
+      md5: 39cc3179b2c4352cccd3fa9697ea82b2
       size: 1415
     - path: reports/fairness.json
       hash: md5
@@ -270,8 +299,12 @@ stages:
       size: 1159
     - path: src/fraud_detection/register.py
       hash: md5
-      md5: 9e831bf3b4a85a272e29f0a31598dbad
-      size: 9740
+      md5: bf90f2d58fd76e74585ed9b59210afde
+      size: 11373
+    - path: src/fraud_detection/security.py
+      hash: md5
+      md5: 0cf9d5da2742a304e6a1e43a6fa96943
+      size: 2932
     params:
       params.yaml:
         mlflow:
@@ -281,8 +314,9 @@ stages:
           promotion:
             max_test_fpr: 0.06
             min_test_roc_auc: 0.85
+            min_age_fpr_ratio: 0.25
     outs:
     - path: reports/mlflow_run.json
       hash: md5
-      md5: 9a2f431688ed9da927ef75b41f6c883a
+      md5: f9dac35cf8c243ed52ee07d57bb82c2e
       size: 259

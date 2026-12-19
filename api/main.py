@@ -4,15 +4,18 @@
 from __future__ import annotations
 
 import json
+import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from threading import Lock
-from time import perf_counter
+from time import monotonic, perf_counter
+from uuid import uuid4
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import Response
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 from api.schemas import (
@@ -23,6 +26,11 @@ from api.schemas import (
     PredictionResponse,
 )
 from fraud_detection.config import METADATA_PATH, MODEL_PATH, PROJECT_ROOT
+from fraud_detection.security import (
+    load_model_signing_key,
+    model_signature_required,
+    verify_model_integrity,
+)
 
 # ---------------------------------------------------------------------
 # Fichiers et variables globales
@@ -30,6 +38,49 @@ from fraud_detection.config import METADATA_PATH, MODEL_PATH, PROJECT_ROOT
 
 LOG_PATH = PROJECT_ROOT / "logs" / "predictions.jsonl"
 LOG_LOCK = Lock()
+LOG_MAX_BYTES = 10 * 1024 * 1024
+LOG_BACKUP_COUNT = 5
+
+
+class FixedWindowRateLimiter:
+    def __init__(self, limit: int, window_seconds: int = 60):
+        if limit < 1 or window_seconds < 1:
+            raise ValueError("La limite et la fenêtre de requêtes doivent être positives.")
+        self.limit = limit
+        self.window_seconds = window_seconds
+        self._windows: dict[str, tuple[float, int]] = {}
+        self._lock = Lock()
+
+    def retry_after(self, client_id: str, now: float | None = None) -> int | None:
+        current = monotonic() if now is None else now
+        with self._lock:
+            window = self._windows.get(client_id)
+            if window is None:
+                if len(self._windows) >= 10_000:
+                    self._windows = {
+                        key: value
+                        for key, value in self._windows.items()
+                        if current - value[0] < self.window_seconds
+                    }
+                    if len(self._windows) >= 10_000:
+                        return self.window_seconds
+                self._windows[client_id] = (current, 1)
+                return None
+            if current - window[0] >= self.window_seconds:
+                self._windows[client_id] = (current, 1)
+                return None
+
+            started, count = window
+            if count >= self.limit:
+                return max(1, int(self.window_seconds - (current - started)))
+
+            self._windows[client_id] = (started, count + 1)
+            return None
+
+
+RATE_LIMITER = FixedWindowRateLimiter(
+    int(os.environ.get("API_RATE_LIMIT_PER_MINUTE", "120"))
+)
 
 # Objets chargés au démarrage de l'API.
 model = None
@@ -57,6 +108,17 @@ INFERENCE_SECONDS = Histogram(
     "Durée des prédictions en secondes",
 )
 
+API_REQUESTS_TOTAL = Counter(
+    "fraud_api_requests_total",
+    "Nombre de requêtes API par endpoint et classe de statut",
+    ["endpoint", "status"],
+)
+
+RATE_LIMITED_TOTAL = Counter(
+    "fraud_api_rate_limited_total",
+    "Nombre de requêtes rejetées par la limitation de débit",
+)
+
 
 # ---------------------------------------------------------------------
 # Chargement du modèle
@@ -78,13 +140,19 @@ async def lifespan(app: FastAPI):
             f"Métadonnées introuvables : {METADATA_PATH}."
         )
 
-    model = joblib.load(MODEL_PATH)
-
     with open(METADATA_PATH, encoding="utf-8") as file:
         metadata = json.load(file)
 
     if "input_features" not in metadata or "threshold" not in metadata:
         raise RuntimeError("metadata.json ne contient pas les informations nécessaires.")
+
+    verify_model_integrity(
+        MODEL_PATH,
+        metadata,
+        signing_key=load_model_signing_key(),
+        require_signature=model_signature_required(),
+    )
+    model = joblib.load(MODEL_PATH)
 
     app.state.model = model
     app.state.metadata = metadata
@@ -103,27 +171,79 @@ app = FastAPI(
 )
 
 
+@app.middleware("http")
+async def apply_api_security_controls(request: Request, call_next):
+    request_id = uuid4().hex
+    request.state.request_id = request_id
+
+    if request.url.path in {"/predict", "/predict/batch"}:
+        client_id = request.client.host if request.client else "unknown"
+        retry_after = RATE_LIMITER.retry_after(client_id)
+        if retry_after is not None:
+            RATE_LIMITED_TOTAL.inc()
+            response = JSONResponse(
+                status_code=429,
+                content={"detail": "Trop de requêtes. Réessayez plus tard."},
+                headers={"Retry-After": str(retry_after)},
+            )
+        else:
+            response = await call_next(request)
+    else:
+        response = await call_next(request)
+
+    status_class = f"{response.status_code // 100}xx"
+    known_endpoints = {
+        "/health",
+        "/metrics",
+        "/model-info",
+        "/predict",
+        "/predict/batch",
+    }
+    endpoint = request.url.path if request.url.path in known_endpoints else "other"
+    API_REQUESTS_TOTAL.labels(endpoint=endpoint, status=status_class).inc()
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # ---------------------------------------------------------------------
 # Fonctions internes
 # ---------------------------------------------------------------------
 
-def save_prediction(features: dict, score: float) -> None:
-    """Ajoute une prédiction au journal JSONL."""
+def save_prediction(
+    request_id: str, model_version: str, decision: str, item_index: int
+) -> None:
+    """Journalise le minimum nécessaire sans conserver les variables client."""
 
     record = {
         "timestamp": datetime.now(UTC).isoformat(),
-        "features": features,
-        "score": score,
+        "request_id": request_id,
+        "item_index": item_index,
+        "model_version": model_version,
+        "decision": decision,
     }
 
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(record, ensure_ascii=True) + "\n"
 
     with LOG_LOCK:
+        log_size = LOG_PATH.stat().st_size if LOG_PATH.exists() else 0
+        if log_size + len(line.encode("utf-8")) > LOG_MAX_BYTES:
+            for backup in range(LOG_BACKUP_COUNT, 0, -1):
+                source = LOG_PATH if backup == 1 else Path(f"{LOG_PATH}.{backup - 1}")
+                destination = Path(f"{LOG_PATH}.{backup}")
+                if backup == LOG_BACKUP_COUNT and destination.exists():
+                    destination.unlink()
+                if source.exists():
+                    source.replace(destination)
         with open(LOG_PATH, "a", encoding="utf-8") as file:
-            file.write(json.dumps(record, ensure_ascii=False) + "\n")
+            file.write(line)
 
 
-def predict_application(application: ApplicationInput) -> PredictionResponse:
+def predict_application(
+    application: ApplicationInput, request_id: str, item_index: int = 0
+) -> PredictionResponse:
     """Calcule le score de fraude pour une demande."""
 
     if model is None or metadata is None:
@@ -165,8 +285,7 @@ def predict_application(application: ApplicationInput) -> PredictionResponse:
     FRAUD_SCORE.observe(score)
     INFERENCE_SECONDS.observe(duration)
 
-    # Une ligne JSONL par demande évaluée.
-    save_prediction(features, score)
+    save_prediction(request_id, metadata["model_version"], decision, item_index)
 
     return PredictionResponse(
         fraud_score=score,
@@ -208,24 +327,24 @@ def model_info():
 
 
 @app.post("/predict", response_model=PredictionResponse)
-def predict(application: ApplicationInput):
+def predict(application: ApplicationInput, request: Request):
     """Prédit le risque de fraude d'une demande."""
 
-    return predict_application(application)
+    return predict_application(application, request.state.request_id)
 
 
 @app.post("/predict/batch", response_model=BatchPredictionResponse)
-def predict_batch(request: BatchPredictionRequest):
+def predict_batch(batch: BatchPredictionRequest, request: Request):
     """Prédit le risque de fraude pour plusieurs demandes."""
 
     predictions = [
-        predict_application(application)
-        for application in request.applications
+        predict_application(application, request.state.request_id, index)
+        for index, application in enumerate(batch.applications)
     ]
 
     return BatchPredictionResponse(
         predictions=predictions,
-        total=len(predictions),
+        total=len(batch.applications),
     )
 
 

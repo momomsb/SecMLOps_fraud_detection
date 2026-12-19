@@ -11,7 +11,7 @@ from fraud_detection.schema import CATEGORIES, NUMERIC_RANGES
 class ApplicationInput(BaseModel):
     """Données d'une demande d'ouverture de compte."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     income: float
     name_email_similarity: float
@@ -80,8 +80,6 @@ class BatchPredictionRequest(BaseModel):
     """Liste de demandes à évaluer en une seule requête."""
 
     applications: list[ApplicationInput] = Field(min_length=1, max_length=1000)
-
-
 
 
 class PredictionResponse(BaseModel):

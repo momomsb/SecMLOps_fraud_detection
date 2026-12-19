@@ -14,9 +14,10 @@ frauduleuses, et la chaîne MLOps qui l'entoure.
 
 Source : [Kaggle, sgpjesus/bank-account-fraud-dataset-neurips-2022](https://www.kaggle.com/datasets/sgpjesus/bank-account-fraud-dataset-neurips-2022), fichier `Base.csv`.
 
-**Contrôle** (`data/validate.py`) : colonnes, types, bornes, mois présents, taux de fraude. Une
-erreur arrête le pipeline ; une catégorie inconnue donne un simple avertissement. Le bilan est écrit
-dans `reports/data_validation.json`.
+**Contrôle** (`data/validate.py`) : colonnes, types, bornes, mois présents, taux de fraude et
+intégrité du fichier. Les colonnes ou catégories inconnues arrêtent le pipeline ; les colonnes PII
+inattendues sont refusées. Le bilan est écrit dans `reports/data_validation.json` sans recopier les
+valeurs de catégories inconnues.
 
 **Découpage par mois** (`data/split.py`) : un découpage aléatoire surestimerait les performances,
 puisqu'en production on prédit toujours le futur.
@@ -191,7 +192,7 @@ de test et d'équité, rapports, modèle) et ajoute le modèle au registre `baf-
 
 - `candidate` : la dernière version enregistrée ;
 - `champion` : la version de production, mise à jour seulement si FPR test ≤ 0,06,
-  ROC AUC test ≥ 0,85 et ROC AUC au moins égale à celle du champion actuel.
+  ROC AUC test ≥ 0,85, ratio FPR par âge ≥ 0,25 et ROC AUC au moins égale à celle du champion actuel.
 
 mlflow ui --backend-store-uri sqlite:///mlflow.db      # puis http://127.0.0.1:5000
 
@@ -199,5 +200,58 @@ Charger le modèle de production :
 
     model = mlflow.sklearn.load_model("models:/baf-fraud-lgbm@champion")
 
+## Configuration des protections SecMLOps
+
+Les contrôles suivants sont déjà actifs. Les éléments marqués « à configurer » dépendent des
+secrets ou de l'infrastructure de votre environnement.
+
+| Protection | Valeur par défaut / configuration |
+|---|---|
+| Validation des données | Le schéma, les valeurs, les catégories et l'intégrité DVC sont vérifiés par `validate`. Aucune configuration supplémentaire n'est nécessaire. |
+| Signature du modèle | Facultative en exécution locale. Définir `MODEL_SIGNING_KEY_FILE` ou `MODEL_SIGNING_KEY` pour signer le modèle ; la clé doit faire au moins 32 octets et les deux variables ne doivent pas être définies simultanément. |
+| Signature obligatoire | `MODEL_REQUIRE_SIGNATURE=false` par défaut en local. Passer à `true` pour refuser les modèles non signés. Docker Compose l'impose déjà. |
+| Limitation de débit API | 120 prédictions/minute/IP. Pour un lancement hors Compose, `API_RATE_LIMIT_PER_MINUTE` permet de changer cette valeur. Elle est définie à `120` dans `docker-compose.yml`. |
+| Dérive et promotion | Les seuils PSI et d'équité/promotion sont configurables dans `params.yaml` (`evaluation.drift_psi_threshold`, `mlflow.promotion.min_age_fpr_ratio`). |
+| Accès DVC | Les identifiants B2 doivent rester dans `.dvc/config.local`, configuré avec `dvc remote modify --local` ; ne pas les commiter. |
+
+### Signer un modèle et démarrer Docker Compose
+
+Utilisez un fichier de clé hors du dépôt, contenant la clé partagée par les environnements qui
+doivent vérifier le même modèle. Définissez-la avant l'entraînement et conservez-la pour l'API :
+
+```powershell
+$env:MODEL_SIGNING_KEY_FILE = "C:\chemin\hors-du-depot\model-signing.key"
+$env:MODEL_REQUIRE_SIGNATURE = "true"
+dvc repro --force train evaluate register
+```
+
+Le secret n'est pas suivi par DVC : après une première signature ou une rotation de clé, le
+`--force` est nécessaire pour régénérer le modèle et les étapes aval. Ne créez pas une clé
+différente par développeur pour vérifier un artefact partagé.
+
+Compose exige le chemin du fichier secret sur la machine hôte. Dans la même fenêtre PowerShell :
+
+```powershell
+if (-not (Test-Path $env:MODEL_SIGNING_KEY_FILE)) {
+    throw "Le fichier de clé HMAC est introuvable."
+}
+docker compose config
+docker compose up --build -d
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+L'erreur « `MODEL_SIGNING_KEY_FILE` is missing » de `docker compose config` signifie que cette
+variable n'a pas été définie dans le terminal courant. L'API n'a pas d'authentification ; les ports
+Compose sont liés à `127.0.0.1`. En production, configurer HTTPS/proxy et un limiteur distribué.
+
+### Secrets CI et limites à configurer
+
+Dans les secrets GitHub Actions, définir `B2_KEY_ID` et `B2_APP_KEY` pour l'accès au remote DVC,
+ainsi que `MODEL_SIGNING_KEY` avec la même valeur que la clé utilisée pour signer le modèle.
+Ne jamais inscrire ces valeurs dans le dépôt ou dans un fichier versionné.
+
+Le chiffrement au repos du bucket doit être activé côté Backblaze. La limitation de l'API est en
+mémoire et par processus ; elle ne remplace pas un limiteur distribué. La détection PSI signale un
+changement de distribution mais ne constitue pas une détection d'attaque adversariale.
 
 ## CI: Intégration continue

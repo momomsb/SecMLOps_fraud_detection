@@ -1,8 +1,10 @@
 import json
 
 import numpy as np
+import pandas as pd
 import pytest
 
+from fraud_detection.drift import feature_drift_report, population_stability_index
 from fraud_detection.evaluate import evaluate_model, group_metrics
 
 
@@ -67,3 +69,26 @@ def test_group_with_single_class_has_no_auc():
     assert "roc_auc" not in out
     assert out["fpr"] == 0.5
     assert group_metrics([], [], 0.5, 0.05) == {"n": 0}
+
+
+def test_population_stability_index_detects_numeric_shift():
+    reference = np.linspace(0, 1, 1000)
+    shifted = np.linspace(2, 3, 1000)
+
+    assert population_stability_index(
+        pd.Series(reference),
+        pd.Series(shifted),
+    ) > 0.2
+
+
+def test_feature_drift_report_includes_months_and_categories():
+    reference = pd.DataFrame({"income": [0.1, 0.2, 0.3], "device_os": ["windows"] * 3})
+    current = pd.DataFrame(
+        {"income": [0.8, 0.9], "device_os": ["linux", "linux"], "month": [6, 7]}
+    )
+    report = feature_drift_report(
+        reference, current, ["income", "device_os"], ["device_os"], threshold=0.2
+    )
+
+    assert report["features"]["income"]["drift_detected"]
+    assert set(report["per_month"]) == {"6", "7"}

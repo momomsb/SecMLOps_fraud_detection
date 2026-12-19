@@ -6,15 +6,33 @@ services:
       dockerfile: Dockerfile
     container_name: fraud-api
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       PYTHONPATH: /app/src:/app
       PYTHONUNBUFFERED: "1"
+      MODEL_REQUIRE_SIGNATURE: "true"
+      MODEL_SIGNING_KEY_FILE: /run/secrets/model_signing_key
+      API_RATE_LIMIT_PER_MINUTE: "120"
     volumes:
       - ./logs:/app/logs
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+    secrets:
+      - model_signing_key
     depends_on:
       - mlflow
     restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   mlflow:
     build:
@@ -22,10 +40,27 @@ services:
       dockerfile: Dockerfile.mlflow
     container_name: fraud-mlflow
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     volumes:
       - mlflow-data:/mlflow
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
     restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   mlflow-data:
+
+secrets:
+  model_signing_key:
+    file: ${MODEL_SIGNING_KEY_FILE:?Set MODEL_SIGNING_KEY_FILE to a secret file outside the repository}
