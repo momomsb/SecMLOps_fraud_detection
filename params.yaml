@@ -71,3 +71,10 @@ mlflow:
     max_test_fpr: 0.06       # le seuil est fixé à 5 % sur le mois 5 : on tolère un léger écart
     min_test_roc_auc: 0.85
     min_age_fpr_ratio: 0.25  # bloque la promotion si l'écart de FPR par âge dépasse 4x
+
+# Dérive (PSI) entre les mois d'entraînement et des données plus récentes
+monitoring:
+  psi_bins: 10
+  psi_warning: 0.1
+  psi_alert: 0.25
+  min_rows: 500   # en dessous, le PSI mesure surtout le hasard

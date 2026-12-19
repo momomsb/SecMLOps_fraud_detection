@@ -9,8 +9,7 @@ RUN useradd --create-home appuser
 WORKDIR /app
 
 COPY requirements-api.txt .
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements-api.txt
+RUN pip install --no-cache-dir -r requirements-api.txt
 
 COPY src/ ./src/
 COPY api/ ./api/

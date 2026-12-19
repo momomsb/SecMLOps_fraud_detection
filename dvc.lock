@@ -158,11 +158,11 @@ stages:
     outs:
     - path: models/metadata.json
       hash: md5
-      md5: b91cfe39d1c198f1c1b11324c8807a51
+      md5: 35e95664dcc7425164cb11606eeb8eed
       size: 1476
     - path: models/model.joblib
       hash: md5
-      md5: 0bda730b670b24e2048bdb53d2d453c3
+      md5: 37c63905e7ce6ed612dd8cf23b0a0b33
       size: 1094438
     - path: reports/feature_importance.csv
       hash: md5
@@ -185,11 +185,11 @@ stages:
       size: 47593118
     - path: models/metadata.json
       hash: md5
-      md5: b91cfe39d1c198f1c1b11324c8807a51
+      md5: 35e95664dcc7425164cb11606eeb8eed
       size: 1476
     - path: models/model.joblib
       hash: md5
-      md5: 0bda730b670b24e2048bdb53d2d453c3
+      md5: 37c63905e7ce6ed612dd8cf23b0a0b33
       size: 1094438
     - path: src/fraud_detection/config.py
       hash: md5
@@ -232,7 +232,7 @@ stages:
       size: 9167
     - path: reports/eval_metrics.json
       hash: md5
-      md5: 39cc3179b2c4352cccd3fa9697ea82b2
+      md5: 149dcc0b2bf0f715ff57f513b4c73e1b
       size: 1415
     - path: reports/fairness.json
       hash: md5
@@ -255,11 +255,11 @@ stages:
       size: 15730309
     - path: models/metadata.json
       hash: md5
-      md5: b91cfe39d1c198f1c1b11324c8807a51
+      md5: 35e95664dcc7425164cb11606eeb8eed
       size: 1476
     - path: models/model.joblib
       hash: md5
-      md5: 0bda730b670b24e2048bdb53d2d453c3
+      md5: 37c63905e7ce6ed612dd8cf23b0a0b33
       size: 1094438
     - path: reports/data_validation.json
       hash: md5
@@ -271,7 +271,7 @@ stages:
       size: 9167
     - path: reports/eval_metrics.json
       hash: md5
-      md5: 39cc3179b2c4352cccd3fa9697ea82b2
+      md5: 149dcc0b2bf0f715ff57f513b4c73e1b
       size: 1415
     - path: reports/fairness.json
       hash: md5
@@ -318,5 +318,73 @@ stages:
     outs:
     - path: reports/mlflow_run.json
       hash: md5
-      md5: f9dac35cf8c243ed52ee07d57bb82c2e
+      md5: 3b1e38e9862b9eec27224b6de37c4428
       size: 259
+  drift:
+    cmd: python -m fraud_detection.monitoring.drift
+    deps:
+    - path: data/processed/test.parquet
+      hash: md5
+      md5: 26ebcd36e016f8f2e311bc0cc2c57eda
+      size: 15730309
+    - path: data/processed/train.parquet
+      hash: md5
+      md5: 09fb9a244bb4b35aee81d4a61c0f5b35
+      size: 47593118
+    - path: models/metadata.json
+      hash: md5
+      md5: 35e95664dcc7425164cb11606eeb8eed
+      size: 1476
+    - path: models/model.joblib
+      hash: md5
+      md5: 37c63905e7ce6ed612dd8cf23b0a0b33
+      size: 1094438
+    - path: src/fraud_detection/config.py
+      hash: md5
+      md5: 671b17def12ef649c11b3ef433238762
+      size: 1159
+    - path: src/fraud_detection/monitoring/drift.py
+      hash: md5
+      md5: 66ea5ed5fcf2f51bfba50e56e1967988
+      size: 9749
+    - path: src/fraud_detection/security.py
+      hash: md5
+      md5: 0cf9d5da2742a304e6a1e43a6fa96943
+      size: 2932
+    params:
+      params.yaml:
+        data:
+          raw_path: data/raw/Base.csv
+          processed_dir: data/processed
+          target: fraud_bool
+          time_col: month
+        features:
+          categorical:
+          - payment_type
+          - employment_status
+          - housing_status
+          - source
+          - device_os
+          missing_as_negative:
+          - prev_address_months_count
+          - current_address_months_count
+          - bank_months_count
+          - session_length_in_minutes
+          - device_distinct_emails_8w
+          - intended_balcon_amount
+          drop:
+          - device_fraud_count
+        monitoring:
+          psi_bins: 10
+          psi_warning: 0.1
+          psi_alert: 0.25
+          min_rows: 500
+    outs:
+    - path: reports/drift_report.html
+      hash: md5
+      md5: cdbce98e3eaced3bd32cdc2c374bed44
+      size: 3576
+    - path: reports/drift_report.json
+      hash: md5
+      md5: 570ff836b1e8af530c6762ce8367759c
+      size: 2584

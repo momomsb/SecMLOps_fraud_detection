@@ -25,6 +25,7 @@ from api.schemas import (
     ModelInfoResponse,
     PredictionResponse,
 )
+from fraud_detection import __version__
 from fraud_detection.config import METADATA_PATH, MODEL_PATH, PROJECT_ROOT
 from fraud_detection.security import (
     load_model_signing_key,
@@ -40,6 +41,8 @@ LOG_PATH = PROJECT_ROOT / "logs" / "predictions.jsonl"
 LOG_LOCK = Lock()
 LOG_MAX_BYTES = 10 * 1024 * 1024
 LOG_BACKUP_COUNT = 5
+# Les variables client et le score ne sont journalisés que sur demande explicite.
+LOG_FEATURES = os.environ.get("API_LOG_FEATURES", "false").strip().lower() in {"true", "1"}
 
 
 class FixedWindowRateLimiter:
@@ -166,7 +169,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Fraud Detection API",
     description="API de prédiction de fraude à l'ouverture de compte.",
-    version="1.0.0",
+    version=__version__,
     lifespan=lifespan,
 )
 
@@ -211,88 +214,104 @@ async def apply_api_security_controls(request: Request, call_next):
 # Fonctions internes
 # ---------------------------------------------------------------------
 
-def save_prediction(
-    request_id: str, model_version: str, decision: str, item_index: int
+def rotate_log() -> None:
+    """Décale predictions.jsonl vers .1, .1 vers .2, etc. La plus ancienne est supprimée."""
+
+    for backup in range(LOG_BACKUP_COUNT, 0, -1):
+        source = LOG_PATH if backup == 1 else Path(f"{LOG_PATH}.{backup - 1}")
+        if source.exists():
+            source.replace(Path(f"{LOG_PATH}.{backup}"))
+
+
+def save_predictions(
+    request_id: str,
+    predictions: list[PredictionResponse],
+    applications: list[dict],
 ) -> None:
-    """Journalise le minimum nécessaire sans conserver les variables client."""
+    """Ajoute les prédictions au journal JSONL, une ligne par demande.
 
-    record = {
-        "timestamp": datetime.now(UTC).isoformat(),
-        "request_id": request_id,
-        "item_index": item_index,
-        "model_version": model_version,
-        "decision": decision,
-    }
+    Par défaut, ni les variables client ni le score ne sont conservés. API_LOG_FEATURES=true
+    les ajoute : `monitoring.drift --production` en a besoin.
+    """
 
+    timestamp = datetime.now(UTC).isoformat()
+    lines = []
+
+    for index, (prediction, features) in enumerate(zip(predictions, applications, strict=True)):
+        record = {
+            "timestamp": timestamp,
+            "request_id": request_id,
+            "item_index": index,
+            "model_version": prediction.model_version,
+            "decision": prediction.decision,
+        }
+        if LOG_FEATURES:
+            record |= {"features": features, "score": prediction.fraud_score}
+        lines.append(json.dumps(record, ensure_ascii=True) + "\n")
+
+    content = "".join(lines)
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    line = json.dumps(record, ensure_ascii=True) + "\n"
 
     with LOG_LOCK:
-        log_size = LOG_PATH.stat().st_size if LOG_PATH.exists() else 0
-        if log_size + len(line.encode("utf-8")) > LOG_MAX_BYTES:
-            for backup in range(LOG_BACKUP_COUNT, 0, -1):
-                source = LOG_PATH if backup == 1 else Path(f"{LOG_PATH}.{backup - 1}")
-                destination = Path(f"{LOG_PATH}.{backup}")
-                if backup == LOG_BACKUP_COUNT and destination.exists():
-                    destination.unlink()
-                if source.exists():
-                    source.replace(destination)
+        # Le contenu est en ASCII : un caractère vaut un octet
+        if LOG_PATH.exists() and LOG_PATH.stat().st_size + len(content) > LOG_MAX_BYTES:
+            rotate_log()
         with open(LOG_PATH, "a", encoding="utf-8") as file:
-            file.write(line)
+            file.write(content)
 
 
-def predict_application(
-    application: ApplicationInput, request_id: str, item_index: int = 0
-) -> PredictionResponse:
-    """Calcule le score de fraude pour une demande."""
+def predict_applications(
+    applications: list[ApplicationInput], request_id: str
+) -> list[PredictionResponse]:
+    """Calcule les scores de fraude en un seul appel au modèle, quel que soit le nombre."""
 
     if model is None or metadata is None:
         raise HTTPException(status_code=503, detail="Modèle non disponible.")
 
-    features = application.model_dump()
+    features = [application.model_dump() for application in applications]
 
     # Le modèle utilise 29 variables.
     # device_fraud_count est accepté par l'API, mais exclu de l'entraînement.
-    input_features = metadata["input_features"]
-
     try:
-        row = {name: features[name] for name in input_features}
+        dataframe = pd.DataFrame(features)[metadata["input_features"]]
     except KeyError as exc:
         raise HTTPException(
             status_code=500,
-            detail=f"Variable absente des données du modèle : {exc.args[0]}",
+            detail=f"Variables absentes des données du modèle : {exc.args[0]}",
         ) from exc
-
-    dataframe = pd.DataFrame([row])
 
     start = perf_counter()
 
     try:
-        score = float(model.predict_proba(dataframe)[0, 1])
+        scores = [float(score) for score in model.predict_proba(dataframe)[:, 1]]
     except Exception as exc:
         raise HTTPException(
             status_code=500,
             detail="Erreur pendant la prédiction.",
         ) from exc
 
-    duration = perf_counter() - start
+    # Durée d'un appel au modèle : une observation par requête, lot ou demande seule.
+    INFERENCE_SECONDS.observe(perf_counter() - start)
 
     threshold = float(metadata["threshold"])
-    decision = "review" if score >= threshold else "accept"
+    predictions = []
 
-    # Mise à jour des métriques.
-    PREDICTIONS_TOTAL.labels(decision=decision).inc()
-    FRAUD_SCORE.observe(score)
-    INFERENCE_SECONDS.observe(duration)
+    for score in scores:
+        decision = "review" if score >= threshold else "accept"
+        PREDICTIONS_TOTAL.labels(decision=decision).inc()
+        FRAUD_SCORE.observe(score)
+        predictions.append(
+            PredictionResponse(
+                fraud_score=score,
+                threshold=threshold,
+                decision=decision,
+                model_version=metadata["model_version"],
+            )
+        )
 
-    save_prediction(request_id, metadata["model_version"], decision, item_index)
+    save_predictions(request_id, predictions, features)
 
-    return PredictionResponse(
-        fraud_score=score,
-        threshold=threshold,
-        decision=decision,
-        model_version=metadata["model_version"],
-    )
+    return predictions
 
 
 # ---------------------------------------------------------------------
@@ -330,21 +349,18 @@ def model_info():
 def predict(application: ApplicationInput, request: Request):
     """Prédit le risque de fraude d'une demande."""
 
-    return predict_application(application, request.state.request_id)
+    return predict_applications([application], request.state.request_id)[0]
 
 
 @app.post("/predict/batch", response_model=BatchPredictionResponse)
 def predict_batch(batch: BatchPredictionRequest, request: Request):
     """Prédit le risque de fraude pour plusieurs demandes."""
 
-    predictions = [
-        predict_application(application, request.state.request_id, index)
-        for index, application in enumerate(batch.applications)
-    ]
+    predictions = predict_applications(batch.applications, request.state.request_id)
 
     return BatchPredictionResponse(
         predictions=predictions,
-        total=len(batch.applications),
+        total=len(predictions),
     )
 
 

@@ -13,6 +13,8 @@ services:
       MODEL_REQUIRE_SIGNATURE: "true"
       MODEL_SIGNING_KEY_FILE: /run/secrets/model_signing_key
       API_RATE_LIMIT_PER_MINUTE: "120"
+      # true : journalise aussi les variables et le score (dérive en production)
+      API_LOG_FEATURES: ${API_LOG_FEATURES:-false}
     volumes:
       - ./logs:/app/logs
     read_only: true
@@ -50,7 +52,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    pids_limit: 128
+    pids_limit: 512  # 128 ne suffit pas : MLflow lance plusieurs processus
     restart: unless-stopped
     logging:
       driver: local
@@ -58,8 +60,35 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: fraud-prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./configs/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: fraud-grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./configs/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
 volumes:
   mlflow-data:
+  prometheus-data:
 
 secrets:
   model_signing_key:

@@ -107,3 +107,23 @@ stages:
     outs:
       - reports/mlflow_run.json:
           cache: false
+
+  drift:
+    cmd: python -m fraud_detection.monitoring.drift
+    deps:
+      - data/processed/train.parquet
+      - data/processed/test.parquet
+      - models/model.joblib
+      - models/metadata.json
+      - src/fraud_detection/config.py
+      - src/fraud_detection/security.py
+      - src/fraud_detection/monitoring/drift.py
+    params:
+      - data
+      - features
+      - monitoring
+    outs:
+      - reports/drift_report.json:
+          cache: false
+      - reports/drift_report.html:
+          cache: false
