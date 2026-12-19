@@ -23,3 +23,7 @@ mlflow.db
 mlruns/
 mlartifacts/
 reports/mlflow_run.json
+
+# Journal de l'API : contient les demandes reçues, ne doit jamais être publié
+/logs/
+/reports/drift_production.*

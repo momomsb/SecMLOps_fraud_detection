@@ -35,17 +35,19 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+            requirements-api.txt
 
       - name: Installer les dépendances
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          pip install -r requirements-dev.txt -r requirements-api.txt
           pip install -e .
 
       - name: Ruff
-        run: ruff check src tests
+        run: ruff check src tests api
 
-      # Les tests utilisent des données synthétiques : ni Base.csv ni clé DVC nécessaires
+      # Les tests utilisent des données synthétiques : ni Base.csv ni clé DVC nécessaires.
+      # Ceux de l'API sont ignorés ici (pas de modèle) et lancés dans le job `pipeline`.
       - name: Pytest
         run: pytest -q
 
@@ -66,11 +68,12 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+            requirements-api.txt
 
       - name: Installer les dépendances
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          pip install -r requirements-dev.txt -r requirements-api.txt
           pip install -e .
 
       # --local : les clés restent dans .dvc/config.local, sur la machine de CI uniquement
@@ -82,16 +85,31 @@ jobs:
           dvc remote modify --local storage access_key_id "$B2_KEY_ID"
           dvc remote modify --local storage secret_access_key "$B2_APP_KEY"
 
-      # Échoue si dvc.lock référence un fichier jamais envoyé avec `dvc push`
+      # Évite de retélécharger environ 290 Mo à chaque passage : le quota gratuit de Backblaze
+      # est d'environ 1 Go par jour. Si les données changent, seuls les nouveaux fichiers le sont.
+      - name: Cache des données DVC
+        uses: actions/cache@v5
+        with:
+          path: .dvc/cache
+          key: dvc-${{ hashFiles('dvc.lock', 'data/raw/Base.csv.dvc') }}
+          restore-keys: dvc-
+
+      # `dvc checkout` n'utilise que le cache, alors que `dvc pull` contacte toujours Backblaze :
+      # on ne l'appelle donc que s'il manque des fichiers.
+      # Échoue si dvc.lock référence un fichier jamais envoyé avec `dvc push`.
       - name: Récupérer données et modèle
-        run: dvc pull
+        run: dvc checkout || dvc pull
+
+      # L'API charge models/model.joblib au démarrage : testée seulement ici, avec le vrai modèle
+      - name: Tests de l'API avec le vrai modèle
+        run: pytest -q tests/test_api.py
 
       # Échoue si le code ou les paramètres ont changé sans `dvc repro`.
       # `register` est exclu : sa sortie (reports/mlflow_run.json) reste locale à chacun.
       - name: dvc.lock à jour
         run: |
-          if ! dvc status -q validate split train evaluate; then
-            dvc status validate split train evaluate
+          if ! dvc status -q validate split train evaluate drift; then
+            dvc status validate split train evaluate drift
             echo "::error::dvc.lock n'est pas à jour : lancer dvc repro, commiter dvc.lock, puis dvc push"
             exit 1
           fi
