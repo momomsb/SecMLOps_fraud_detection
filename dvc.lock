@@ -158,8 +158,8 @@ stages:
     outs:
     - path: models/metadata.json
       hash: md5
-      md5: 35e95664dcc7425164cb11606eeb8eed
-      size: 1476
+      md5: 5903170da558227d964a262785b87341
+      size: 1547
     - path: models/model.joblib
       hash: md5
       md5: 37c63905e7ce6ed612dd8cf23b0a0b33
@@ -185,8 +185,8 @@ stages:
       size: 47593118
     - path: models/metadata.json
       hash: md5
-      md5: 35e95664dcc7425164cb11606eeb8eed
-      size: 1476
+      md5: 5903170da558227d964a262785b87341
+      size: 1547
     - path: models/model.joblib
       hash: md5
       md5: 37c63905e7ce6ed612dd8cf23b0a0b33
@@ -255,8 +255,8 @@ stages:
       size: 15730309
     - path: models/metadata.json
       hash: md5
-      md5: 35e95664dcc7425164cb11606eeb8eed
-      size: 1476
+      md5: 5903170da558227d964a262785b87341
+      size: 1547
     - path: models/model.joblib
       hash: md5
       md5: 37c63905e7ce6ed612dd8cf23b0a0b33
@@ -318,7 +318,7 @@ stages:
     outs:
     - path: reports/mlflow_run.json
       hash: md5
-      md5: 3b1e38e9862b9eec27224b6de37c4428
+      md5: eabf36d77da44885205adcef2dc39bf2
       size: 259
   drift:
     cmd: python -m fraud_detection.monitoring.drift
@@ -333,8 +333,8 @@ stages:
       size: 47593118
     - path: models/metadata.json
       hash: md5
-      md5: 35e95664dcc7425164cb11606eeb8eed
-      size: 1476
+      md5: 5903170da558227d964a262785b87341
+      size: 1547
     - path: models/model.joblib
       hash: md5
       md5: 37c63905e7ce6ed612dd8cf23b0a0b33

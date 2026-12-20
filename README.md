@@ -365,7 +365,7 @@ doivent vérifier le même modèle. Définissez-la avant l'entraînement et cons
 ```powershell
 $env:MODEL_SIGNING_KEY_FILE = "C:\chemin\hors-du-depot\model-signing.key"
 $env:MODEL_REQUIRE_SIGNATURE = "true"
-dvc repro --force train evaluate register
+dvc repro --force
 ```
 
 Le secret n'est pas suivi par DVC : après une première signature ou une rotation de clé, le
