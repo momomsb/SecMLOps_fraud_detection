@@ -149,7 +149,7 @@ jobs:
             --output /workspace/fraud-mlflow.sbom.cdx.json fraud-mlflow:ci
 
       - name: Publier les SBOM
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: container-sbom
           path: "*.sbom.cdx.json"
