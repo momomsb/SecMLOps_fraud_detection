@@ -2,7 +2,7 @@
 # les mêmes versions qu'à l'entraînement.
 numpy==2.5.5
 pandas==3.1.2
-scikit-learn==1.7.2
+scikit-learn==1.10.0
 lightgbm==4.7.0
 joblib==1.6.0
 mlflow==3.18.2
