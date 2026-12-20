@@ -14,9 +14,10 @@ frauduleuses, et la chaîne MLOps qui l'entoure.
 
 Source : [Kaggle, sgpjesus/bank-account-fraud-dataset-neurips-2022](https://www.kaggle.com/datasets/sgpjesus/bank-account-fraud-dataset-neurips-2022), fichier `Base.csv`.
 
-**Contrôle** (`data/validate.py`) : colonnes, types, bornes, mois présents, taux de fraude. Une
-erreur arrête le pipeline ; une catégorie inconnue donne un simple avertissement. Le bilan est écrit
-dans `reports/data_validation.json`.
+**Contrôle** (`data/validate.py`) : colonnes, types, bornes, mois présents, taux de fraude et
+intégrité du fichier. Les colonnes ou catégories inconnues arrêtent le pipeline ; les colonnes PII
+inattendues sont refusées. Le bilan est écrit dans `reports/data_validation.json` sans recopier les
+valeurs de catégories inconnues.
 
 **Découpage par mois** (`data/split.py`) : un découpage aléatoire surestimerait les performances,
 puisqu'en production on prédit toujours le futur.
@@ -198,7 +199,7 @@ de test et d'équité, rapports, modèle) et ajoute le modèle au registre `baf-
 
 - `candidate` : la dernière version enregistrée ;
 - `champion` : la version de production, mise à jour seulement si FPR test ≤ 0,06,
-  ROC AUC test ≥ 0,85 et ROC AUC au moins égale à celle du champion actuel.
+  ROC AUC test ≥ 0,85, ratio FPR par âge ≥ 0,25 et ROC AUC au moins égale à celle du champion actuel.
 
 ```powershell
 mlflow ui --backend-store-uri sqlite:///mlflow.db      # puis http://127.0.0.1:5000
@@ -226,9 +227,13 @@ uvicorn api.main:app --reload       # puis http://127.0.0.1:8000/docs
 | GET | `/metrics` | métriques au format Prometheus |
 
 Une valeur hors bornes ou une catégorie inconnue est refusée (code 422). Chaque prédiction est
-ajoutée à `logs/predictions.jsonl`, qui contient les demandes reçues et n'est jamais commité.
+ajoutée à `logs/predictions.jsonl`, jamais commité : date, identifiant de requête, version du modèle
+et décision. Les variables du client et le score n'y figurent que si `API_LOG_FEATURES=true`.
 
 ## Docker
+
+L'API refuse un modèle non signé : définir d'abord `MODEL_SIGNING_KEY_FILE` (voir
+[Signer un modèle](#signer-un-modèle-et-démarrer-docker-compose)).
 
 ```powershell
 docker compose up -d --build
@@ -270,6 +275,8 @@ dvc repro                                                # mois 0 à 4 contre mo
 python -m fraud_detection.monitoring.drift --production  # contre les demandes reçues par l'API
 ```
 
+La seconde commande a besoin des variables des demandes : lancer l'API avec `API_LOG_FEATURES=true`.
+
 Les rapports sont dans `reports/drift_report.html` et `reports/drift_production.html` (ce dernier
 n'est pas commité). Avec `--fail-on-alert`, la commande renvoie le code 1 en cas de dérive, sauf s'il
 y a moins de 500 demandes : le résultat n'est alors pas fiable.
@@ -293,9 +300,12 @@ regarder.
 
 À chaque push et pull request vers `develop` ou `main`, `ci.yml` lance deux jobs :
 
-1. **Lint et tests** : `ruff` et `pytest` sur des données synthétiques ;
-2. **Données DVC et dvc.lock** : `dvc pull`, tests de l'API avec le vrai modèle, puis vérification
-   que `dvc.lock` est à jour (toutes les étapes sauf `register`).
+1. **Lint et tests** : `ruff`, `bandit`, `pip-audit` et `pytest` sur des données synthétiques ;
+2. **Données DVC et dvc.lock** : `dvc pull`, scan Trivy des images, tests de l'API avec le vrai
+   modèle (sauf sur les pull requests), puis vérification que `dvc.lock` est à jour (toutes les
+   étapes sauf `register`).
+
+`security.yml` cherche aussi des secrets (Gitleaks) et des failles (CodeQL, Trivy).
 
 Le second job lit les données avec les secrets GitHub `B2_KEY_ID` et `B2_APP_KEY`. Il les garde en
 cache sur GitHub et ne télécharge que les fichiers qui ont changé. Une erreur 403 sur `dvc pull`
@@ -331,3 +341,65 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 
 Pour revenir à une version précédente, définir `API_VERSION` (par exemple
 `$env:API_VERSION="0.1.0"`), puis relancer la même commande.
+
+## Configuration des protections SecMLOps
+
+Les contrôles suivants sont déjà actifs. Les éléments marqués « à configurer » dépendent des
+secrets ou de l'infrastructure de votre environnement.
+
+| Protection | Valeur par défaut / configuration |
+|---|---|
+| Validation des données | Le schéma, les valeurs, les catégories et l'intégrité DVC sont vérifiés par `validate`. Aucune configuration supplémentaire n'est nécessaire. |
+| Signature du modèle | Facultative en exécution locale. Définir `MODEL_SIGNING_KEY_FILE` ou `MODEL_SIGNING_KEY` pour signer le modèle ; la clé doit faire au moins 32 octets et les deux variables ne doivent pas être définies simultanément. |
+| Signature obligatoire | `MODEL_REQUIRE_SIGNATURE=false` par défaut en local. Passer à `true` pour refuser les modèles non signés. Docker Compose l'impose déjà. |
+| Limitation de débit API | 120 prédictions/minute/IP. Pour un lancement hors Compose, `API_RATE_LIMIT_PER_MINUTE` permet de changer cette valeur. Elle est définie à `120` dans `docker-compose.yml`. |
+| Dérive et promotion | Les seuils PSI et d'équité/promotion sont configurables dans `params.yaml` (`evaluation.drift_psi_threshold`, `mlflow.promotion.min_age_fpr_ratio`). |
+| Journal de l'API | Sans variables client ni score par défaut. `API_LOG_FEATURES=true` les ajoute, pour mesurer la dérive en production. |
+| Accès DVC | Les identifiants B2 doivent rester dans `.dvc/config.local`, configuré avec `dvc remote modify --local` ; ne pas les commiter. |
+
+### Signer un modèle et démarrer Docker Compose
+
+Utilisez un fichier de clé hors du dépôt, contenant la clé partagée par les environnements qui
+doivent vérifier le même modèle. Définissez-la avant l'entraînement et conservez-la pour l'API :
+
+```powershell
+$env:MODEL_SIGNING_KEY_FILE = "C:\chemin\hors-du-depot\model-signing.key"
+$env:MODEL_REQUIRE_SIGNATURE = "true"
+dvc repro --force
+```
+
+Le secret n'est pas suivi par DVC : après une première signature ou une rotation de clé, le
+`--force` est nécessaire pour régénérer le modèle et les étapes aval. Ne créez pas une clé
+différente par développeur pour vérifier un artefact partagé.
+
+Compose exige le chemin du fichier secret sur la machine hôte. Dans la même fenêtre PowerShell :
+
+```powershell
+if (-not (Test-Path $env:MODEL_SIGNING_KEY_FILE)) {
+    throw "Le fichier de clé HMAC est introuvable."
+}
+docker compose config
+docker compose up --build -d
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+L'erreur « `MODEL_SIGNING_KEY_FILE` is missing » de `docker compose config` signifie que cette
+variable n'a pas été définie dans le terminal courant. L'API n'a pas d'authentification ; les ports
+Compose sont liés à `127.0.0.1`. En production, configurer HTTPS/proxy et un limiteur distribué.
+
+MLflow ne tourne plus en root. Un volume `mlflow-data` créé avant ce changement doit changer de
+propriétaire, une seule fois, conteneurs arrêtés (le préfixe `projet_` est le nom du dossier) :
+
+```powershell
+docker run --rm -v projet_mlflow-data:/mlflow python:3.12-slim chown -R 10001:10001 /mlflow
+```
+
+### Secrets CI et limites à configurer
+
+Dans les secrets GitHub Actions, définir `B2_KEY_ID` et `B2_APP_KEY` pour l'accès au remote DVC,
+ainsi que `MODEL_SIGNING_KEY` avec la même valeur que la clé utilisée pour signer le modèle.
+Ne jamais inscrire ces valeurs dans le dépôt ou dans un fichier versionné.
+
+Le chiffrement au repos du bucket doit être activé côté Backblaze. La limitation de l'API est en
+mémoire et par processus ; elle ne remplace pas un limiteur distribué. La détection PSI signale un
+changement de distribution mais ne constitue pas une détection d'attaque adversariale.

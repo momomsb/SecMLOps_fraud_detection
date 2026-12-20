@@ -1,0 +1,361 @@
+{
+  "threshold": 0.2,
+  "reference_rows": 675666,
+  "current_rows": 205011,
+  "features": {
+    "income": {
+      "psi": 0.07867001093442981,
+      "drift_detected": false
+    },
+    "name_email_similarity": {
+      "psi": 0.04380185526947966,
+      "drift_detected": false
+    },
+    "prev_address_months_count": {
+      "psi": 0.021273555904984785,
+      "drift_detected": false
+    },
+    "current_address_months_count": {
+      "psi": 0.0273774598496194,
+      "drift_detected": false
+    },
+    "customer_age": {
+      "psi": 0.018115728005618847,
+      "drift_detected": false
+    },
+    "days_since_request": {
+      "psi": 0.02632474199326564,
+      "drift_detected": false
+    },
+    "intended_balcon_amount": {
+      "psi": 0.013626061532420837,
+      "drift_detected": false
+    },
+    "zip_count_4w": {
+      "psi": 0.49092054705530175,
+      "drift_detected": true
+    },
+    "velocity_6h": {
+      "psi": 1.0886336933285996,
+      "drift_detected": true
+    },
+    "velocity_24h": {
+      "psi": 1.8918001914521365,
+      "drift_detected": true
+    },
+    "velocity_4w": {
+      "psi": 3.738755183541142,
+      "drift_detected": true
+    },
+    "bank_branch_count_8w": {
+      "psi": 0.03915741698607522,
+      "drift_detected": false
+    },
+    "date_of_birth_distinct_emails_4w": {
+      "psi": 0.3988503035778942,
+      "drift_detected": true
+    },
+    "credit_risk_score": {
+      "psi": 0.2611732956965564,
+      "drift_detected": true
+    },
+    "email_is_free": {
+      "psi": 4.052295274469979e-12,
+      "drift_detected": false
+    },
+    "phone_home_valid": {
+      "psi": 4.052295274469979e-12,
+      "drift_detected": false
+    },
+    "phone_mobile_valid": {
+      "psi": 4.052295274469979e-12,
+      "drift_detected": false
+    },
+    "bank_months_count": {
+      "psi": 0.014533426293078803,
+      "drift_detected": false
+    },
+    "has_other_cards": {
+      "psi": 4.052295274469979e-12,
+      "drift_detected": false
+    },
+    "proposed_credit_limit": {
+      "psi": 0.07052519645402365,
+      "drift_detected": false
+    },
+    "foreign_request": {
+      "psi": 4.052295274469979e-12,
+      "drift_detected": false
+    },
+    "session_length_in_minutes": {
+      "psi": 0.062477165889559205,
+      "drift_detected": false
+    },
+    "keep_alive_session": {
+      "psi": 4.052295274469979e-12,
+      "drift_detected": false
+    },
+    "device_distinct_emails_8w": {
+      "psi": 0.0020148722789583417,
+      "drift_detected": false
+    },
+    "payment_type": {
+      "psi": 0.020400241392747532,
+      "drift_detected": false
+    },
+    "employment_status": {
+      "psi": 0.023002420749496343,
+      "drift_detected": false
+    },
+    "housing_status": {
+      "psi": 0.029495895340364935,
+      "drift_detected": false
+    },
+    "source": {
+      "psi": 0.00017857306913296797,
+      "drift_detected": false
+    },
+    "device_os": {
+      "psi": 0.011856782520102836,
+      "drift_detected": false
+    }
+  },
+  "per_month": {
+    "6": {
+      "income": {
+        "psi": 0.08783236196650315,
+        "drift_detected": false
+      },
+      "name_email_similarity": {
+        "psi": 0.1365278473718408,
+        "drift_detected": false
+      },
+      "prev_address_months_count": {
+        "psi": 0.035603879836959416,
+        "drift_detected": false
+      },
+      "current_address_months_count": {
+        "psi": 0.030292448357921734,
+        "drift_detected": false
+      },
+      "customer_age": {
+        "psi": 0.010811503849755993,
+        "drift_detected": false
+      },
+      "days_since_request": {
+        "psi": 0.020931996084912106,
+        "drift_detected": false
+      },
+      "intended_balcon_amount": {
+        "psi": 0.025690179736488704,
+        "drift_detected": false
+      },
+      "zip_count_4w": {
+        "psi": 0.2949838830147018,
+        "drift_detected": true
+      },
+      "velocity_6h": {
+        "psi": 0.8947350919788246,
+        "drift_detected": true
+      },
+      "velocity_24h": {
+        "psi": 1.5792697420585686,
+        "drift_detected": true
+      },
+      "velocity_4w": {
+        "psi": 3.72426147083063,
+        "drift_detected": true
+      },
+      "bank_branch_count_8w": {
+        "psi": 0.017864762793681533,
+        "drift_detected": false
+      },
+      "date_of_birth_distinct_emails_4w": {
+        "psi": 0.33700587125241466,
+        "drift_detected": true
+      },
+      "credit_risk_score": {
+        "psi": 0.2530376374157033,
+        "drift_detected": true
+      },
+      "email_is_free": {
+        "psi": 1.4225321536193504e-11,
+        "drift_detected": false
+      },
+      "phone_home_valid": {
+        "psi": 1.4225321536193504e-11,
+        "drift_detected": false
+      },
+      "phone_mobile_valid": {
+        "psi": 1.4225321536193504e-11,
+        "drift_detected": false
+      },
+      "bank_months_count": {
+        "psi": 0.010791000151760783,
+        "drift_detected": false
+      },
+      "has_other_cards": {
+        "psi": 1.4225321536193504e-11,
+        "drift_detected": false
+      },
+      "proposed_credit_limit": {
+        "psi": 0.09453479853577337,
+        "drift_detected": false
+      },
+      "foreign_request": {
+        "psi": 1.4225321536193504e-11,
+        "drift_detected": false
+      },
+      "session_length_in_minutes": {
+        "psi": 0.030714993432155935,
+        "drift_detected": false
+      },
+      "keep_alive_session": {
+        "psi": 1.4225321536193504e-11,
+        "drift_detected": false
+      },
+      "device_distinct_emails_8w": {
+        "psi": 0.0008408405103532946,
+        "drift_detected": false
+      },
+      "payment_type": {
+        "psi": 0.02461324103361088,
+        "drift_detected": false
+      },
+      "employment_status": {
+        "psi": 0.02670801772336884,
+        "drift_detected": false
+      },
+      "housing_status": {
+        "psi": 0.04320757723254678,
+        "drift_detected": false
+      },
+      "source": {
+        "psi": 0.00015755544650589433,
+        "drift_detected": false
+      },
+      "device_os": {
+        "psi": 0.03402451226172588,
+        "drift_detected": false
+      }
+    },
+    "7": {
+      "income": {
+        "psi": 0.06921961886924156,
+        "drift_detected": false
+      },
+      "name_email_similarity": {
+        "psi": 0.03213055520256667,
+        "drift_detected": false
+      },
+      "prev_address_months_count": {
+        "psi": 0.03093500980054565,
+        "drift_detected": false
+      },
+      "current_address_months_count": {
+        "psi": 0.07855678778882891,
+        "drift_detected": false
+      },
+      "customer_age": {
+        "psi": 0.0485223333435854,
+        "drift_detected": false
+      },
+      "days_since_request": {
+        "psi": 0.034370421993397585,
+        "drift_detected": false
+      },
+      "intended_balcon_amount": {
+        "psi": 0.0409951747479962,
+        "drift_detected": false
+      },
+      "zip_count_4w": {
+        "psi": 0.8636884758403094,
+        "drift_detected": true
+      },
+      "velocity_6h": {
+        "psi": 1.4331493058992035,
+        "drift_detected": true
+      },
+      "velocity_24h": {
+        "psi": 2.6243051730999585,
+        "drift_detected": true
+      },
+      "velocity_4w": {
+        "psi": 3.9803060351498005,
+        "drift_detected": true
+      },
+      "bank_branch_count_8w": {
+        "psi": 0.09898361946118375,
+        "drift_detected": false
+      },
+      "date_of_birth_distinct_emails_4w": {
+        "psi": 0.5050259390475916,
+        "drift_detected": true
+      },
+      "credit_risk_score": {
+        "psi": 0.2927763385905946,
+        "drift_detected": true
+      },
+      "email_is_free": {
+        "psi": 1.7184250669609123e-11,
+        "drift_detected": false
+      },
+      "phone_home_valid": {
+        "psi": 1.7184250669609123e-11,
+        "drift_detected": false
+      },
+      "phone_mobile_valid": {
+        "psi": 1.7184250669609123e-11,
+        "drift_detected": false
+      },
+      "bank_months_count": {
+        "psi": 0.028859414787770585,
+        "drift_detected": false
+      },
+      "has_other_cards": {
+        "psi": 1.7184250669609123e-11,
+        "drift_detected": false
+      },
+      "proposed_credit_limit": {
+        "psi": 0.05519193384051297,
+        "drift_detected": false
+      },
+      "foreign_request": {
+        "psi": 1.7184250669609123e-11,
+        "drift_detected": false
+      },
+      "session_length_in_minutes": {
+        "psi": 0.11731995041487914,
+        "drift_detected": false
+      },
+      "keep_alive_session": {
+        "psi": 1.7184250669609123e-11,
+        "drift_detected": false
+      },
+      "device_distinct_emails_8w": {
+        "psi": 0.00428876032119088,
+        "drift_detected": false
+      },
+      "payment_type": {
+        "psi": 0.048462158710838844,
+        "drift_detected": false
+      },
+      "employment_status": {
+        "psi": 0.02599173592543305,
+        "drift_detected": false
+      },
+      "housing_status": {
+        "psi": 0.040868535801574304,
+        "drift_detected": false
+      },
+      "source": {
+        "psi": 0.002366292195770767,
+        "drift_detected": false
+      },
+      "device_os": {
+        "psi": 0.002469556652022988,
+        "drift_detected": false
+      }
+    }
+  }
+}

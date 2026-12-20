@@ -82,8 +82,11 @@ def test_predict_writes_jsonl(client, sample_application):
 
     assert len(logs) == previous_count + 1
     assert "timestamp" in logs[-1]
-    assert "features" in logs[-1]
-    assert "score" in logs[-1]
+    assert "request_id" in logs[-1]
+    assert "decision" in logs[-1]
+    assert "model_version" in logs[-1]
+    assert "features" not in logs[-1]
+    assert "score" not in logs[-1]
 
 
 def test_predict_batch(client):
@@ -162,3 +165,12 @@ def test_metrics(client):
     assert "fraud_predictions_total" in response.text
     assert "fraud_score" in response.text
     assert "fraud_inference_seconds" in response.text
+
+
+def test_prediction_response_has_security_headers(client, sample_application):
+    response = client.post("/predict", json=sample_application)
+
+    assert response.status_code == 200
+    assert response.headers["x-request-id"]
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-store"

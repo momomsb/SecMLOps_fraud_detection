@@ -1,7 +1,9 @@
+import hashlib
+
 import pytest
 
 from fraud_detection.data.split import check_split, temporal_split
-from fraud_detection.data.validate import validate
+from fraud_detection.data.validate import _file_integrity, validate
 from fraud_detection.schema import ALL_COLUMNS
 
 
@@ -44,12 +46,51 @@ def test_validation_rejects_empty_file(raw_df):
     assert not validate(raw_df.head(0))["valid"]
 
 
-def test_validation_warns_on_unknown_category(raw_df):
+def test_validation_rejects_unknown_category_without_logging_value(raw_df):
     df = raw_df.copy()
     df.loc[0, "device_os"] = "android"
     report = validate(df)
-    assert report["valid"]
-    assert any("device_os" in w for w in report["warnings"])
+    assert not report["valid"]
+    assert any("device_os" in error for error in report["errors"])
+    assert all("android" not in error for error in report["errors"])
+
+
+def test_validation_rejects_unexpected_pii_column(raw_df):
+    df = raw_df.copy()
+    df["email_address"] = "private@example.test"
+
+    report = validate(df)
+
+    assert not report["valid"]
+    assert any("personnelles interdites" in error for error in report["errors"])
+
+
+def test_validation_rejects_non_finite_numeric_values(raw_df):
+    df = raw_df.copy()
+    df.loc[0, "credit_risk_score"] = float("inf")
+
+    report = validate(df)
+
+    assert not report["valid"]
+    assert any("non finies" in error for error in report["errors"])
+
+
+def test_integrity_report_matches_dvc_hash(tmp_path):
+    data = tmp_path / "Base.csv"
+    content = b"validated dataset"
+    data.write_bytes(content)
+    dvc_file = tmp_path / "Base.csv.dvc"
+    dvc_file.write_text(
+        f"outs:\n- md5: {hashlib.md5(content, usedforsecurity=False).hexdigest()}\n"
+        "  path: Base.csv\n",
+        encoding="utf-8",
+    )
+
+    integrity = _file_integrity(data)
+
+    assert integrity["sha256"] == hashlib.sha256(content).hexdigest()
+    assert integrity["md5"] == integrity["dvc_md5"]
+    assert integrity["size_bytes"] == len(content)
 
 
 def test_split_covers_all_rows_in_time_order(raw_df, splits, params):

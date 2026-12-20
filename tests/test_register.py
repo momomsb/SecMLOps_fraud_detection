@@ -43,6 +43,7 @@ def inputs(trained, splits, params):
         "train": info["valid_metrics"],
         "eval": result["metrics"],
         "fairness": result["fairness"],
+        "drift": {"features": {"income": {"psi": 0.1, "drift_detected": False}}},
     }
     example = splits["test"][info["input_features"]].head(50)
     return pipeline, metadata, reports, example
@@ -72,6 +73,17 @@ def test_flatten_params_uses_dotted_names():
 def test_decide_promotion(test_metrics, champion, expected):
     promoted, reason = decide_promotion(test_metrics, champion, RULES)
     assert promoted is expected and reason
+
+
+def test_decide_promotion_blocks_missing_or_weak_fairness():
+    rules = {**RULES, "min_age_fpr_ratio": 0.25}
+    test_metrics = {"fpr": 0.05, "roc_auc": 0.89}
+
+    assert not decide_promotion(test_metrics, None, rules)[0]
+    assert not decide_promotion(
+        test_metrics, None, rules, {"fpr_ratio": 0.2}
+    )[0]
+    assert decide_promotion(test_metrics, None, rules, {"fpr_ratio": 0.3})[0]
 
 
 def test_first_model_is_logged_registered_and_reloadable(inputs, mlflow_params):

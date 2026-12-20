@@ -3,6 +3,25 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Ajouté
+
+- **Modèle** : empreinte SHA-256 et signature HMAC vérifiées avant chaque chargement. L'image de
+  l'API exige un modèle signé.
+- **API** : 120 requêtes de prédiction par minute et par adresse IP, en-têtes de sécurité,
+  identifiant de requête et journal limité en taille.
+- **Données** : empreinte de `Base.csv` ; colonnes et catégories inconnues refusées.
+- **Promotion** : le modèle `champion` doit aussi respecter un ratio d'équité par âge.
+- **Conteneurs** : API et MLflow en lecture seule et sans privilèges.
+- **CI** : `bandit`, `pip-audit`, Trivy, CodeQL, Gitleaks et Dependabot.
+
+### Modifié
+
+- Le journal de l'API ne contient plus les variables des clients ni le score, sauf avec
+  `API_LOG_FEATURES=true`, nécessaire pour mesurer la dérive en production.
+- FastAPI 0.168 et Starlette 1.x, pour corriger des failles connues.
+
 ## [0.1.0] - 2026-12-19
 
 Première version complète de la chaîne MLOps.
