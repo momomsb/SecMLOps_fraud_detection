@@ -9,8 +9,7 @@ RUN useradd --create-home appuser
 WORKDIR /app
 
 COPY requirements-api.txt .
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements-api.txt
+RUN pip install --no-cache-dir -r requirements-api.txt
 
 COPY src/ ./src/
 COPY api/ ./api/
@@ -21,6 +20,9 @@ RUN mkdir -p /app/logs \
 
 ENV PYTHONPATH="/app/src:/app"
 ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+ENV MODEL_REQUIRE_SIGNATURE=true
 
 EXPOSE 8000
 

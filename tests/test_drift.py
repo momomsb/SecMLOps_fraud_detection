@@ -7,6 +7,7 @@ import pytest
 from prometheus_client import generate_latest
 
 import api.main  # noqa: F401  (déclare les métriques Prometheus de l'API)
+from api.schemas import PredictionResponse
 from fraud_detection.config import PROJECT_ROOT
 from fraud_detection.monitoring.drift import (
     drift_report,
@@ -69,7 +70,20 @@ def test_prediction_log_can_be_compared(params, splits, trained, tmp_path, monke
     log = tmp_path / "predictions.jsonl"
     monkeypatch.setattr(api.main, "LOG_PATH", log)
     sent = splits["test"].drop(columns=["fraud_bool", "month"]).head(600)
-    api.main.save_predictions(sent.to_dict(orient="records"), [0.1] * len(sent))
+    applications = sent.to_dict(orient="records")
+    prediction = PredictionResponse(
+        fraud_score=0.1, threshold=0.2, decision="accept", model_version="model-1"
+    )
+
+    # Par défaut, le journal ne contient pas les variables : message clair, pas de KeyError
+    api.main.save_predictions("request-1", [prediction], applications[:1])
+    with pytest.raises(SystemExit, match="API_LOG_FEATURES"):
+        load_prediction_log(log)
+
+    monkeypatch.setattr(api.main, "LOG_FEATURES", True)
+    api.main.save_predictions("request-2", [prediction] * 300, applications[:300])
+    api.main.rotate_log()
+    api.main.save_predictions("request-3", [prediction] * 300, applications[300:])
 
     current = load_prediction_log(log)
     assert len(current) == 600

@@ -35,6 +35,7 @@ stages:
       - src/fraud_detection/config.py
       - src/fraud_detection/features.py
       - src/fraud_detection/metrics.py
+      - src/fraud_detection/security.py
       - src/fraud_detection/train.py
     params:
       - data
@@ -54,20 +55,26 @@ stages:
   evaluate:
     cmd: python -m fraud_detection.evaluate
     deps:
+      - data/processed/train.parquet
       - data/processed/test.parquet
       - models/model.joblib
       - models/metadata.json
       - src/fraud_detection/config.py
       - src/fraud_detection/metrics.py
+      - src/fraud_detection/security.py
+      - src/fraud_detection/drift.py
       - src/fraud_detection/evaluate.py
     params:
       - data
       - split.test_months
       - evaluation.fairness
+      - evaluation.drift_psi_threshold
     metrics:
       - reports/eval_metrics.json:
           cache: false
       - reports/fairness.json:
+          cache: false
+      - reports/drift.json:
           cache: false
     plots:
       - reports/roc_curve.csv:
@@ -85,12 +92,15 @@ stages:
       - models/metadata.json
       - data/processed/test.parquet
       - reports/train_metrics.json
+      - reports/data_validation.json
       - reports/eval_metrics.json
       - reports/fairness.json
+      - reports/drift.json
       - reports/feature_importance.csv
       - reports/roc_curve.csv
       - reports/pr_curve.csv
       - src/fraud_detection/config.py
+      - src/fraud_detection/security.py
       - src/fraud_detection/register.py
     params:
       - mlflow
@@ -104,7 +114,9 @@ stages:
       - data/processed/train.parquet
       - data/processed/test.parquet
       - models/model.joblib
+      - models/metadata.json
       - src/fraud_detection/config.py
+      - src/fraud_detection/security.py
       - src/fraud_detection/monitoring/drift.py
     params:
       - data

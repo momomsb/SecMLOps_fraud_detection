@@ -30,7 +30,13 @@ from fraud_detection.config import (
     resolve,
     write_json,
 )
+from fraud_detection.drift import feature_drift_report
 from fraud_detection.metrics import ranking_metrics, threshold_metrics
+from fraud_detection.security import (
+    load_model_signing_key,
+    model_signature_required,
+    verify_model_integrity,
+)
 
 # Les courbes sont ramenées à une grille fixe : quelques centaines de points suffisent
 # à les tracer, au lieu d'un point par score distinct (des centaines de milliers).
@@ -142,15 +148,32 @@ def evaluate_model(model, metadata: dict, test_df: pd.DataFrame, params: dict) -
 
 def main() -> None:
     params = load_params()
-    test_df = pd.read_parquet(resolve(params["data"]["processed_dir"]) / "test.parquet")
-    model = joblib.load(MODEL_PATH)
+    processed = resolve(params["data"]["processed_dir"])
+    reference_df = pd.read_parquet(processed / "train.parquet")
+    test_df = pd.read_parquet(processed / "test.parquet")
     with open(METADATA_PATH, encoding="utf-8") as f:
         metadata = json.load(f)
+    verify_model_integrity(
+        MODEL_PATH,
+        metadata,
+        signing_key=load_model_signing_key(),
+        require_signature=model_signature_required(),
+    )
+    model = joblib.load(MODEL_PATH)
 
     result = evaluate_model(model, metadata, test_df, params)
 
     write_json(result["metrics"], REPORTS_DIR / "eval_metrics.json")
     write_json(result["fairness"], REPORTS_DIR / "fairness.json")
+    drift = feature_drift_report(
+        reference_df,
+        test_df,
+        metadata["input_features"],
+        params["features"]["categorical"],
+        params["evaluation"]["drift_psi_threshold"],
+        params["data"]["time_col"],
+    )
+    write_json(drift, REPORTS_DIR / "drift.json")
     result["roc"].to_csv(REPORTS_DIR / "roc_curve.csv", index=False, lineterminator="\n")
     result["pr"].to_csv(REPORTS_DIR / "pr_curve.csv", index=False, lineterminator="\n")
 

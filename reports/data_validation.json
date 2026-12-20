@@ -40,5 +40,11 @@
         "fraud_rate": 0.014745515938167962
       }
     }
+  },
+  "integrity": {
+    "sha256": "7bf10a37ce07e72e14c1b09e5efee3d27261baff4facc7da767b0474dcf9b809",
+    "md5": "47b16cd0c697d1c6439efc145ae70124",
+    "size_bytes": 213427735,
+    "dvc_md5": "47b16cd0c697d1c6439efc145ae70124"
   }
 }

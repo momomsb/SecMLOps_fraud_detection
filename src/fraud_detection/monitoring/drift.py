@@ -11,6 +11,9 @@ Usage :
     python -m fraud_detection.monitoring.drift --production   # train contre journal de l'API
     python -m fraud_detection.monitoring.drift --production --fail-on-alert  # code 1 si dérive
 
+L'API ne journalise les variables des demandes que si API_LOG_FEATURES=true : sans cela,
+--production n'a rien à comparer.
+
 Sorties : reports/drift_report.json et .html, ou reports/drift_production.* avec --production.
 """
 
@@ -27,12 +30,18 @@ import numpy as np
 import pandas as pd
 
 from fraud_detection.config import (
+    METADATA_PATH,
     MODEL_PATH,
     PROJECT_ROOT,
     REPORTS_DIR,
     load_params,
     resolve,
     write_json,
+)
+from fraud_detection.security import (
+    load_model_signing_key,
+    model_signature_required,
+    verify_model_integrity,
 )
 
 PREDICTION_LOG = PROJECT_ROOT / "logs" / "predictions.jsonl"
@@ -168,11 +177,18 @@ th {{ background: #f5f5f5; }}
 
 
 def load_prediction_log(path: Path) -> pd.DataFrame:
-    """Lit les demandes journalisées par l'API (une ligne JSON par demande)."""
-    if not path.exists():
+    """Lit les demandes journalisées par l'API, y compris dans les fichiers archivés (.1, .2...)."""
+    files = [path, *path.parent.glob(f"{path.name}.*")]
+    files = [file for file in files if file.exists()]
+    if not files:
         raise SystemExit(f"Journal introuvable : {path}. L'API a-t-elle reçu des demandes ?")
-    with open(path, encoding="utf-8") as f:
-        return pd.DataFrame([json.loads(line)["features"] for line in f if line.strip()])
+    lines = [line for file in files for line in file.read_text(encoding="utf-8").splitlines()]
+    records = [json.loads(line) for line in lines if line.strip()]
+    # Par défaut, l'API ne conserve pas les variables des demandes
+    features = [record["features"] for record in records if "features" in record]
+    if not features:
+        raise SystemExit("Journal sans variables : lancer l'API avec API_LOG_FEATURES=true.")
+    return pd.DataFrame(features)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -193,6 +209,12 @@ def main(argv: list[str] | None = None) -> None:
     else:
         current, name = pd.read_parquet(processed / "test.parquet"), "drift_report"
 
+    verify_model_integrity(
+        MODEL_PATH,
+        json.loads(METADATA_PATH.read_text(encoding="utf-8")),
+        signing_key=load_model_signing_key(),
+        require_signature=model_signature_required(),
+    )
     report = drift_report(params, reference, current, joblib.load(MODEL_PATH))
     write_json(report, REPORTS_DIR / f"{name}.json")
     (REPORTS_DIR / f"{name}.html").write_text(to_html(report), encoding="utf-8", newline="\n")

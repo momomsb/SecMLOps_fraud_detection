@@ -46,6 +46,17 @@ jobs:
       - name: Ruff
         run: ruff check src tests api
 
+      - name: Analyse statique de sécurité
+        run: bandit -q -r src api --severity-level medium --confidence-level medium
+
+      # orjson n'est utilisé que par DVC, pas par l'API, et aucune version corrigée n'existe au
+      # 2026-12-19 : retirer ces exceptions dès qu'un correctif est publié.
+      - name: Audit des dépendances Python
+        run: >
+          pip-audit -r requirements-dev.txt -r requirements-api.txt
+          --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404
+          --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
+
       # Les tests utilisent des données synthétiques : ni Base.csv ni clé DVC nécessaires.
       # Ceux de l'API sont ignorés ici (pas de modèle) et lancés dans le job `pipeline`.
       - name: Pytest
@@ -100,8 +111,56 @@ jobs:
       - name: Récupérer données et modèle
         run: dvc checkout || dvc pull
 
+      - name: Construire les images pour le scan
+        run: |
+          docker build -f Dockerfile -t fraud-api:ci .
+          docker build -f Dockerfile.mlflow -t fraud-mlflow:ci .
+
+      - name: Scanner l'image API
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1  # v0.35.0
+        with:
+          image-ref: fraud-api:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Scanner l'image MLflow
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1  # v0.35.0
+        with:
+          image-ref: fraud-mlflow:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Générer les SBOM des images
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD:/workspace" -w /workspace \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.69.3 image --format cyclonedx \
+            --output /workspace/fraud-api.sbom.cdx.json fraud-api:ci
+          docker run --rm -v "$PWD:/workspace" -w /workspace \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.69.3 image --format cyclonedx \
+            --output /workspace/fraud-mlflow.sbom.cdx.json fraud-mlflow:ci
+
+      - name: Publier les SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-sbom
+          path: "*.sbom.cdx.json"
+          if-no-files-found: error
+
       # L'API charge models/model.joblib au démarrage : testée seulement ici, avec le vrai modèle
       - name: Tests de l'API avec le vrai modèle
+        if: github.event_name != 'pull_request'
+        env:
+          MODEL_REQUIRE_SIGNATURE: "true"
+          MODEL_SIGNING_KEY: ${{ secrets.MODEL_SIGNING_KEY }}
         run: pytest -q tests/test_api.py
 
       # Échoue si le code ou les paramètres ont changé sans `dvc repro`.
