@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fraud-detection"
-version = "0.1.0"
+version = "0.2.0"
 description = "Détection de fraude à l'ouverture de compte (dataset BAF de Feedzai)"
 requires-python = ">=3.12"
 
