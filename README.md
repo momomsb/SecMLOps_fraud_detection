@@ -1,11 +1,12 @@
 # Détection de fraude à l'ouverture de compte
 
 [![CI](https://github.com/momomsb/SecMLOps_fraud_detection/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/momomsb/SecMLOps_fraud_detection/actions/workflows/ci.yml)
+[![Sécurité](https://github.com/momomsb/SecMLOps_fraud_detection/actions/workflows/security.yml/badge.svg?branch=develop)](https://github.com/momomsb/SecMLOps_fraud_detection/actions/workflows/security.yml)
 [![Version](https://img.shields.io/github/v/release/momomsb/SecMLOps_fraud_detection)](https://github.com/momomsb/SecMLOps_fraud_detection/releases)
 
 Un modèle qui repère les demandes d'ouverture de compte bancaire frauduleuses, et toute la chaîne
 MLOps qui l'entoure : données versionnées, pipeline reproductible, suivi des expériences, API,
-conteneurs, surveillance, intégration et livraison continues. Projet du module MLOps.
+conteneurs, surveillance, sécurité, intégration et livraison continues. Projet du module MLOps.
 
 ## Résultats
 
@@ -99,7 +100,7 @@ flowchart LR
     R --> M[("MLflow")]
     T -->|modèle et seuil| API["API FastAPI"]
     API -->|métriques| P[Prometheus] --> G[Grafana]
-    API -->|journal des demandes| D
+    API -.->|journal, si activé| D
     CI["CI : chaque pull request"] -->|teste| DVC
     CD["CD : chaque version"] -->|publie l'image| API
 ```
@@ -113,6 +114,7 @@ flowchart LR
 | API | FastAPI | `api/` |
 | Conteneurs | Docker, docker compose | `Dockerfile*`, `docker-compose*.yml` |
 | Surveillance | Prometheus, Grafana, PSI | `configs/`, `src/fraud_detection/monitoring/` |
+| Sécurité | HMAC, Gitleaks, CodeQL, Trivy, bandit, pip-audit | `src/fraud_detection/security.py`, `.github/workflows/security.yml` |
 | Intégration et livraison continues | GitHub Actions, ghcr.io | `.github/workflows/` |
 
 ## Installation
@@ -140,11 +142,21 @@ dvc pull
 
 L'option `--local` est indispensable : sans elle, la clé partirait sur GitHub.
 
+Le modèle partagé est signé. Demander aussi au groupe la clé de signature, la garder hors du dépôt et
+l'indiquer dans chaque nouveau terminal :
+
+```powershell
+$env:MODEL_SIGNING_KEY_FILE="C:\chemin\hors-du-depot\model-signing.key"
+```
+
 **Sans clé** : télécharger `Base.csv` depuis
 [Kaggle](https://www.kaggle.com/datasets/sgpjesus/bank-account-fraud-dataset-neurips-2022), le placer
-dans `data/raw/`, puis lancer `dvc repro`, qui recrée le reste.
+dans `data/raw/`, puis lancer `dvc repro`, qui recrée le reste. Le modèle obtenu n'est pas signé : pour
+Docker, créer d'abord [sa propre clé](#signer-le-modèle).
 
 ## Lancer la pile complète
+
+L'API en conteneur refuse un modèle non signé : `MODEL_SIGNING_KEY_FILE` doit être défini.
 
 ```powershell
 docker compose up -d --build
@@ -171,14 +183,22 @@ Remove-Item Env:MLFLOW_TRACKING_URI     # revenir à la base locale
 L'image de l'API contient le modèle présent dans `models/` au moment de la construction : relancer la
 commande avec `--build` après un changement de modèle. `docker compose down` arrête tout.
 
+Depuis la version 0.2.0, MLflow ne tourne plus en root. Un volume créé avant doit changer de
+propriétaire, une seule fois et conteneurs arrêtés (`projet_` est le nom du dossier) :
+
+```powershell
+docker run --rm -v projet_mlflow-data:/mlflow python:3.12-slim chown -R 10001:10001 /mlflow
+```
+
 ## Données
 
 Le projet utilise le fichier `Base.csv` du jeu Bank Account Fraud (BAF), publié par Feedzai à NeurIPS
 2022 : 1 million de demandes sur 8 mois, 30 variables anonymisées et environ 1,1 % de fraude. Les
 valeurs manquantes y sont codées par des nombres négatifs.
 
-**Contrôle.** L'étape `validate` vérifie les colonnes, les bornes, les mois présents et le taux de
-fraude. Une erreur arrête le pipeline.
+**Contrôle.** L'étape `validate` vérifie l'empreinte du fichier, les colonnes, les catégories, les
+bornes, les mois présents et le taux de fraude. Une erreur arrête le pipeline, de même qu'une colonne
+ou une catégorie inconnue.
 
 **Découpage par mois.** En production, un modèle juge toujours des demandes futures. Un découpage au
 hasard mélangerait passé et futur, et surestimerait les performances.
@@ -230,7 +250,7 @@ dvc plots show       # courbes ROC et précision-rappel
 | `validate` | contrôler les données | `reports/data_validation.json` |
 | `split` | découper par mois | `data/processed/` |
 | `train` | entraîner et fixer le seuil | `models/`, `reports/train_metrics.json` |
-| `evaluate` | mesurer sur le test, par mois et par âge | `reports/eval_metrics.json`, `reports/fairness.json` |
+| `evaluate` | mesurer sur le test, par mois et par âge | `reports/eval_metrics.json`, `reports/fairness.json`, `reports/drift.json` |
 | `register` | enregistrer dans MLflow | `reports/mlflow_run.json` (local) |
 | `drift` | mesurer la dérive | `reports/drift_report.html` |
 
@@ -240,8 +260,9 @@ ancienne version, `git switch` ou `git checkout <commit>`, puis `dvc checkout`.
 
 **MLflow** garde chaque entraînement : paramètres, métriques, rapports et modèle. Dans son registre,
 `candidate` désigne la dernière version et `champion` celle de production. Une version ne devient
-`champion` que si, sur le test, elle a au plus 6 % de faux positifs, une ROC AUC d'au moins 0,85, et
-fait au moins aussi bien que le champion actuel.
+`champion` que si, sur le test, elle a au plus 6 % de faux positifs, une ROC AUC d'au moins 0,85, un
+écart de faux positifs entre groupes d'âge inférieur à 4 fois (ratio d'au moins 0,25), et fait au moins
+aussi bien que le champion actuel.
 
 ```powershell
 mlflow ui --backend-store-uri sqlite:///mlflow.db     # puis http://localhost:5000
@@ -257,8 +278,12 @@ mlflow ui --backend-store-uri sqlite:///mlflow.db     # puis http://localhost:50
 | GET | `/health` | état de l'API |
 | GET | `/metrics` | métriques pour Prometheus |
 
-Une valeur hors bornes ou une catégorie inconnue est refusée (code 422). Chaque prédiction est ajoutée
-à `logs/predictions.jsonl`, qui sert à mesurer la dérive et n'est jamais commité.
+Une valeur hors bornes ou une catégorie inconnue est refusée (code 422). Au-delà de 120 requêtes de
+prédiction par minute et par adresse IP, l'API répond 429 (réglage : `API_RATE_LIMIT_PER_MINUTE`).
+
+Chaque prédiction est ajoutée à `logs/predictions.jsonl`, jamais commité : date, identifiant de
+requête, version du modèle et décision. Les variables du client et le score n'y figurent que si
+`API_LOG_FEATURES=true`.
 
 Pour la lancer sans Docker : `uvicorn api.main:app --reload`.
 
@@ -274,6 +299,9 @@ celle de l'entraînement : moins de 0,1 stable, de 0,1 à 0,25 à surveiller, au
 python -m fraud_detection.monitoring.drift                # entraînement contre test
 python -m fraud_detection.monitoring.drift --production   # entraînement contre demandes de l'API
 ```
+
+La seconde commande a besoin des variables des demandes : lancer l'API avec
+`$env:API_LOG_FEATURES="true"`.
 
 Avec `--fail-on-alert`, la commande renvoie le code 1 en cas de dérive. Elle ne le fait pas sous 500
 demandes, car le résultat n'est alors pas fiable.
@@ -291,16 +319,52 @@ seule de réentraîner.
 | `date_of_birth_distinct_emails_4w` | 0,40 |
 | `credit_risk_score` | 0,26 |
 
+## Sécurité
+
+| Élément | Protection |
+|---|---|
+| Données | empreinte comparée à celle de DVC, colonnes personnelles refusées |
+| Modèle | empreinte SHA-256 et signature HMAC vérifiées avant chaque chargement |
+| API | limite de débit, identifiant de requête, journal minimal et limité en taille |
+| Conteneurs | API et MLflow sans root, en lecture seule, ports ouverts à la machine locale uniquement |
+| Code et dépendances | Gitleaks, CodeQL, Trivy, `bandit`, `pip-audit` et Dependabot |
+
+### Signer le modèle
+
+La même clé, d'au moins 32 octets, sert à signer et à vérifier. Le groupe en partage une seule, gardée
+hors du dépôt. Pour en créer une :
+
+```powershell
+python -c "import secrets, sys; open(sys.argv[1], 'x').write(secrets.token_hex(32))" C:\chemin\hors-du-depot\model-signing.key
+```
+
+Puis signer, dans le même terminal :
+
+```powershell
+$env:MODEL_SIGNING_KEY_FILE="C:\chemin\hors-du-depot\model-signing.key"
+$env:MODEL_REQUIRE_SIGNATURE="true"
+dvc repro --force
+```
+
+DVC ne suit pas la clé : `--force` est nécessaire à la première signature et à chaque changement de
+clé. Il faut alors mettre à jour le secret GitHub `MODEL_SIGNING_KEY`, sinon la CI échoue.
+
+En local, `MODEL_REQUIRE_SIGNATURE` vaut `false` par défaut : un modèle non signé est accepté, mais un
+modèle signé exige toujours la clé.
+
 ## Intégration et livraison continues
 
 **CI**, à chaque pull request et à chaque fusion dans `develop` ou `main` :
 
-1. `ruff` et `pytest` sur des données synthétiques ;
-2. récupération du vrai modèle, tests de l'API, puis contrôle que `dvc.lock` est à jour.
+1. `ruff`, `bandit`, `pip-audit` et `pytest` sur des données synthétiques ;
+2. récupération du vrai modèle, scan des images Docker, tests de l'API (après fusion seulement), puis
+   contrôle que `dvc.lock` est à jour.
+
+`security.yml` y ajoute Gitleaks, CodeQL et Trivy, aussi lancés chaque semaine.
 
 Les données sont gardées en cache sur GitHub. Une erreur 403 à leur récupération indique en général
 que le quota quotidien de téléchargement de Backblaze est dépassé. Les clés sont dans les secrets
-GitHub `B2_KEY_ID` et `B2_APP_KEY`.
+GitHub `B2_KEY_ID`, `B2_APP_KEY` et `MODEL_SIGNING_KEY`.
 
 **CD**, à chaque tag `vX.Y.Z` posé sur `main` :
 
@@ -311,7 +375,7 @@ GitHub `B2_KEY_ID` et `B2_APP_KEY`.
 5. création de la release GitHub avec les rapports du modèle.
 
 Un échec annule la suite. Pour déployer la version publiée depuis un clone du dépôt, sans Python ni
-DVC :
+DVC, mais avec `MODEL_SIGNING_KEY_FILE` défini :
 
 ```powershell
 $env:API_VERSION="0.1.0"     # facultatif : la dernière version par défaut
@@ -366,6 +430,8 @@ Fusionner enfin la même branche dans `develop`.
 │   ├── features.py           préparation des variables
 │   ├── train.py              entraînement et seuil
 │   ├── evaluate.py           évaluation et équité
+│   ├── security.py           empreinte et signature du modèle
+│   ├── drift.py              dérive calculée pendant l'évaluation
 │   └── register.py           MLflow
 ├── api/                      API FastAPI
 ├── tests/                    tests
@@ -373,7 +439,7 @@ Fusionner enfin la même branche dans `develop`.
 ├── configs/                  Prometheus et Grafana
 ├── data/, models/            fichiers suivis par DVC
 ├── reports/                  métriques et rapports
-├── .github/workflows/        CI et CD
+├── .github/workflows/        CI, CD et contrôles de sécurité
 ├── dvc.yaml, dvc.lock        pipeline et empreintes
 └── params.yaml               tous les réglages
 ```
@@ -385,6 +451,8 @@ Fusionner enfin la même branche dans `develop`.
 - **Seuil** : fixé sur le mois 5, il dépasse la limite de 5 % au mois 6. Il faudrait le réajuster
   régulièrement.
 - **Sécurité** : l'API et MLflow n'ont pas d'authentification, et sont donc réservés à un usage local.
-  Les protections et les contrôles automatiques sont prévus pour la version 0.2.0.
+  Un déploiement public demanderait aussi HTTPS et une limite de débit partagée entre serveurs.
+- **Signature** : la clé qui vérifie le modèle permet aussi de le signer. Une signature asymétrique
+  éviterait de partager ce secret avec chaque utilisateur de l'image.
 - **Déploiement** : l'image est publiée automatiquement, mais son installation sur un serveur reste
   manuelle.

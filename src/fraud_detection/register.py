@@ -5,7 +5,7 @@ Une exécution MLflow (run) par passage du pipeline, qui regroupe :
 - les métriques de validation (mois 5), de test (mois 6 et 7) et d'équité ;
 - les rapports en artefacts, et le modèle avec sa signature d'entrée.
 
-Le modèle est enregistré dans le registre sous une nouvelle version :
+Le modèle et ses empreintes sont enregistrés dans le registre sous une nouvelle version :
 - l'alias `candidate` désigne toujours la dernière version ;
 - l'alias `champion` (production) ne passe à la nouvelle version que si elle respecte les
   règles de params.yaml et fait au moins aussi bien que le champion actuel.
@@ -38,12 +38,19 @@ from fraud_detection.config import (
     resolve,
     write_json,
 )
+from fraud_detection.security import (
+    load_model_signing_key,
+    model_signature_required,
+    verify_model_integrity,
+)
 
 ARTIFACT_ROOT = PROJECT_ROOT / "mlartifacts"
 REPORT_FILES = [
     METADATA_PATH,
+    REPORTS_DIR / "data_validation.json",
     REPORTS_DIR / "feature_importance.csv",
     REPORTS_DIR / "fairness.json",
+    REPORTS_DIR / "drift.json",
     REPORTS_DIR / "roc_curve.csv",
     REPORTS_DIR / "pr_curve.csv",
 ]
@@ -116,13 +123,22 @@ def flatten_params(d: dict, prefix: str = "") -> dict[str, str]:
 
 
 def decide_promotion(
-    test_metrics: dict, champion_metrics: dict | None, rules: dict
+    test_metrics: dict,
+    champion_metrics: dict | None,
+    rules: dict,
+    fairness_metrics: dict | None = None,
 ) -> tuple[bool, str]:
     """Décide si la nouvelle version devient champion. Renvoie (décision, raison)."""
     if test_metrics["fpr"] > rules["max_test_fpr"]:
         return False, f"FPR test {test_metrics['fpr']:.4f} > {rules['max_test_fpr']}"
     if test_metrics["roc_auc"] < rules["min_test_roc_auc"]:
         return False, f"ROC AUC test {test_metrics['roc_auc']:.4f} < {rules['min_test_roc_auc']}"
+    minimum_fpr_ratio = rules.get("min_age_fpr_ratio")
+    if minimum_fpr_ratio is not None:
+        fpr_ratio = fairness_metrics.get("fpr_ratio") if fairness_metrics else None
+        if fpr_ratio is None or fpr_ratio < minimum_fpr_ratio:
+            actual = "absent" if fpr_ratio is None else f"{fpr_ratio:.4f}"
+            return False, f"Ratio d'équité FPR {actual} < {minimum_fpr_ratio}"
     if champion_metrics is not None:
         best = champion_metrics.get("test_roc_auc", float("-inf"))
         if test_metrics["roc_auc"] < best:
@@ -150,8 +166,8 @@ def log_and_register(
 ) -> dict:
     """Crée le run MLflow, enregistre le modèle et place les alias. Renvoie un résumé.
 
-    `reports` contient les sorties des étapes précédentes : `train` (train_metrics.json),
-    `eval` (eval_metrics.json) et `fairness` (fairness.json).
+    `reports` contient les sorties des étapes précédentes : données, entraînement, évaluation,
+    équité et dérive.
     """
     cfg = params["mlflow"]
     model_name = cfg["registered_model_name"]
@@ -175,6 +191,7 @@ def log_and_register(
                 **flatten_metrics(reports["eval"]["test"], "test_"),
                 **flatten_metrics(reports["eval"]["per_month"]),
                 **flatten_metrics(reports["fairness"], "fairness_"),
+                **flatten_metrics(reports["drift"], "drift_"),
             }
         )
         for path in artifacts:
@@ -187,7 +204,6 @@ def log_and_register(
             model,
             name="model",
             signature=infer_signature(example, model.predict_proba(example)),
-            input_example=example.head(5),
             registered_model_name=model_name,
             pyfunc_predict_fn="predict_proba",
             skops_trusted_types=SKOPS_TRUSTED_TYPES,
@@ -198,9 +214,20 @@ def log_and_register(
     client.set_model_version_tag(
         model_name, version, "model_version", str(metadata.get("model_version"))
     )
+    if metadata.get("model_sha256"):
+        client.set_model_version_tag(
+            model_name, version, "model_sha256", str(metadata["model_sha256"])
+        )
+    if metadata.get("model_signature"):
+        client.set_model_version_tag(
+            model_name, version, "model_signature", str(metadata["model_signature"])
+        )
 
     promoted, reason = decide_promotion(
-        reports["eval"]["test"], previous_champion, cfg["promotion"]
+        reports["eval"]["test"],
+        previous_champion,
+        cfg["promotion"],
+        reports.get("fairness"),
     )
     client.set_registered_model_alias(model_name, "candidate", version)
     aliases = ["candidate"]
@@ -245,12 +272,20 @@ def main() -> None:
     cfg = params["mlflow"]
     setup_experiment(tracking_uri(cfg), cfg["experiment_name"])
 
-    model = joblib.load(MODEL_PATH)
     metadata = _read_json(METADATA_PATH)
+    verify_model_integrity(
+        MODEL_PATH,
+        metadata,
+        signing_key=load_model_signing_key(),
+        require_signature=model_signature_required(),
+    )
+    model = joblib.load(MODEL_PATH)
     reports = {
         "train": _read_json(REPORTS_DIR / "train_metrics.json"),
+        "data_validation": _read_json(REPORTS_DIR / "data_validation.json"),
         "eval": _read_json(REPORTS_DIR / "eval_metrics.json"),
         "fairness": _read_json(REPORTS_DIR / "fairness.json"),
+        "drift": _read_json(REPORTS_DIR / "drift.json"),
     }
     test_df = pd.read_parquet(resolve(params["data"]["processed_dir"]) / "test.parquet")
     example = test_df[metadata["input_features"]].head(100)
@@ -258,6 +293,8 @@ def main() -> None:
         "model_version": str(metadata.get("model_version")),
         "git_commit": git_commit(),
         "data_md5": data_md5(params),
+        "data_sha256": reports["data_validation"]["integrity"]["sha256"],
+        "model_sha256": metadata["model_sha256"],
     }
 
     summary = log_and_register(model, metadata, reports, params, example, REPORT_FILES, tags)

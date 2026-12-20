@@ -1,5 +1,7 @@
 
 .git
+.dvc
+.secrets
 .venv
 __pycache__
 .pytest_cache
@@ -9,9 +11,14 @@ __pycache__
 data/
 reports/
 tests/
+logs/
+mlartifacts/
+mlflow.db
 *.pyc
 *.log
 *.jsonl
 .env
 .env.*
+*.pem
+*.key
 !.env.example

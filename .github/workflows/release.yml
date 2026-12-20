@@ -56,7 +56,10 @@ jobs:
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" .
 
+      # L'image refuse un modèle non signé
       - name: Tester l'image
+        env:
+          MODEL_SIGNING_KEY: ${{ secrets.MODEL_SIGNING_KEY }}
         run: bash scripts/smoke_test.sh fraud-api
 
       - name: Publier sur ghcr.io

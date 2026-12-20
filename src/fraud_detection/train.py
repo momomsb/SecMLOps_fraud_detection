@@ -13,8 +13,6 @@ Sorties :
 
 from __future__ import annotations
 
-import hashlib
-
 import joblib
 import lightgbm as lgb
 import pandas as pd
@@ -31,6 +29,12 @@ from fraud_detection.config import (
 )
 from fraud_detection.features import assemble_pipeline, build_preprocessor, feature_columns
 from fraud_detection.metrics import ranking_metrics, threshold_at_fpr, threshold_metrics
+from fraud_detection.security import (
+    load_model_signing_key,
+    model_signature,
+    model_signature_required,
+    sha256_file,
+)
 
 
 def train_model(
@@ -90,6 +94,10 @@ def train_model(
 
 
 def main() -> None:
+    signing_key = load_model_signing_key()
+    if model_signature_required() and not signing_key:
+        raise RuntimeError("MODEL_REQUIRE_SIGNATURE=true exige MODEL_SIGNING_KEY.")
+
     params = load_params()
     processed = resolve(params["data"]["processed_dir"])
     train_df = pd.read_parquet(processed / "train.parquet")
@@ -99,10 +107,14 @@ def main() -> None:
 
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(pipeline, MODEL_PATH)
+    model_sha256 = sha256_file(MODEL_PATH)
     metadata = {
         # Version tirée du contenu, pas de la date : mêmes données, code et paramètres
         # donnent la même version, et `dvc repro` reste reproductible.
-        "model_version": hashlib.sha256(MODEL_PATH.read_bytes()).hexdigest()[:12],
+        "model_version": model_sha256[:12],
+        "model_sha256": model_sha256,
+        "model_signature_algorithm": "HMAC-SHA256" if signing_key else None,
+        "model_signature": None,
         "threshold": info["threshold"],
         "target_fpr": params["evaluation"]["target_fpr"],
         "train_months": params["split"]["train_months"],
@@ -111,6 +123,8 @@ def main() -> None:
         "input_features": info["input_features"],
         "valid_metrics": info["valid_metrics"],
     }
+    if signing_key:
+        metadata["model_signature"] = model_signature(metadata, signing_key)
     write_json(metadata, METADATA_PATH)
     write_json(info["valid_metrics"], REPORTS_DIR / "train_metrics.json")
     info["importance"].to_csv(

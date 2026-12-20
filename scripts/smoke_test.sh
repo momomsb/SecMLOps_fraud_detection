@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Démarre l'image de l'API et vérifie qu'elle répond vraiment, avant de la publier.
 # Usage : bash scripts/smoke_test.sh <image>
+# MODEL_SIGNING_KEY doit contenir la clé de signature du modèle.
 set -euo pipefail
 
 image="$1"
-container="$(docker run --detach "$image")"
+container="$(docker run --detach --env MODEL_SIGNING_KEY "$image")"
 trap 'docker rm --force "$container" > /dev/null' EXIT
 
 # Les requêtes partent de l'intérieur du conteneur : aucun port à ouvrir

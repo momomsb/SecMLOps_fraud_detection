@@ -38,7 +38,8 @@ def main() -> None:
             json.dumps({"applications": applications}).encode(),
             {"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(request) as response:
+        # L'adresse vient de la ligne de commande, pas d'un tiers
+        with urllib.request.urlopen(request) as response:  # nosec B310
             predictions = json.load(response)["predictions"]
         review += sum(p["decision"] == "review" for p in predictions)
         time.sleep(args.pause)
