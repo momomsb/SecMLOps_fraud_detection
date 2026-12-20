@@ -1,287 +1,314 @@
 # Détection de fraude à l'ouverture de compte
 
-Projet du module MLOps : un modèle qui détecte les demandes d'ouverture de compte bancaire
-frauduleuses, et la chaîne MLOps qui l'entoure.
-
 [![CI](https://github.com/momomsb/SecMLOps_fraud_detection/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/momomsb/SecMLOps_fraud_detection/actions/workflows/ci.yml)
+[![Sécurité](https://github.com/momomsb/SecMLOps_fraud_detection/actions/workflows/security.yml/badge.svg?branch=develop)](https://github.com/momomsb/SecMLOps_fraud_detection/actions/workflows/security.yml)
+[![Version](https://img.shields.io/github/v/release/momomsb/SecMLOps_fraud_detection)](https://github.com/momomsb/SecMLOps_fraud_detection/releases)
 
-## Données : Bank Account Fraud (BAF), Feedzai, NeurIPS 2022
+Un modèle qui repère les demandes d'ouverture de compte bancaire frauduleuses, et toute la chaîne
+MLOps qui l'entoure : données versionnées, pipeline reproductible, suivi des expériences, API,
+conteneurs, surveillance, sécurité, intégration et livraison continues. Projet du module MLOps.
 
-- 1 million de demandes réparties sur 8 mois (colonne `month`, de 0 à 7) ;
-- 30 variables anonymisées et bruitées (revenu, âge, ancienneté, vélocité des demandes, appareil, etc.) ;
-- cible `fraud_bool`, environ 1,1 % de fraude : classes très déséquilibrées ;
-- valeurs manquantes codées par des nombres négatifs (`-1`), jamais par NaN.
+## Résultats
 
-Source : [Kaggle, sgpjesus/bank-account-fraud-dataset-neurips-2022](https://www.kaggle.com/datasets/sgpjesus/bank-account-fraud-dataset-neurips-2022), fichier `Base.csv`.
+Le modèle est évalué sur les deux derniers mois de données (205 011 demandes), jamais utilisés pour
+l'entraînement ni pour les réglages.
 
-**Contrôle** (`data/validate.py`) : colonnes, types, bornes, mois présents, taux de fraude et
-intégrité du fichier. Les colonnes ou catégories inconnues arrêtent le pipeline ; les colonnes PII
-inattendues sont refusées. Le bilan est écrit dans `reports/data_validation.json` sans recopier les
-valeurs de catégories inconnues.
-
-**Découpage par mois** (`data/split.py`) : un découpage aléatoire surestimerait les performances,
-puisqu'en production on prédit toujours le futur.
-
-| Jeu | Mois | Usage |
+| Mesure | Valeur | Lecture |
 |---|---|---|
-| train | 0 à 4 | entraînement |
-| valid | 5 | early stopping et choix du seuil |
-| test | 6 et 7 | évaluation finale, jamais utilisé avant |
+| Fraudes détectées | **56,4 %** | 1 623 fraudes sur 2 878 |
+| Clients légitimes signalés à tort | **5,7 %** | objectif : 5 % |
+| ROC AUC | 0,891 | 0,5 pour un modèle au hasard |
+| PR AUC | 0,183 | 0,014 pour un modèle au hasard |
 
-Le code refuse un découpage où ces périodes se chevauchent ou ne se suivent pas dans le temps.
+Une demande signalée n'est pas refusée : elle est envoyée en vérification. Environ une sur huit est
+réellement une fraude, alors que la fraude ne représente que 1,4 % des demandes.
+
+## Essayer l'API
+
+Avec Docker, sans rien installer d'autre :
+
+```powershell
+docker run --rm -p 127.0.0.1:8000:8000 ghcr.io/momomsb/secmlops_fraud_detection:0.1.0
+```
+
+La documentation interactive est sur http://localhost:8000/docs. Dans `POST /predict`, cliquer sur
+**Try it out** et coller cette demande :
+
+<details>
+<summary>Exemple de demande (données fictives)</summary>
+
+```json
+{
+  "income": 0.9,
+  "name_email_similarity": 0.15,
+  "prev_address_months_count": -1,
+  "current_address_months_count": 180,
+  "customer_age": 50,
+  "days_since_request": 0.02,
+  "intended_balcon_amount": -1.0,
+  "zip_count_4w": 1200,
+  "velocity_6h": 5200.0,
+  "velocity_24h": 4700.0,
+  "velocity_4w": 4300.0,
+  "bank_branch_count_8w": 5,
+  "date_of_birth_distinct_emails_4w": 4,
+  "credit_risk_score": 230,
+  "email_is_free": 1,
+  "phone_home_valid": 0,
+  "phone_mobile_valid": 1,
+  "bank_months_count": -1,
+  "has_other_cards": 0,
+  "proposed_credit_limit": 1500,
+  "foreign_request": 0,
+  "session_length_in_minutes": 6.5,
+  "keep_alive_session": 0,
+  "device_distinct_emails_8w": 1,
+  "device_fraud_count": 0,
+  "payment_type": "AC",
+  "employment_status": "CA",
+  "housing_status": "BA",
+  "source": "INTERNET",
+  "device_os": "windows"
+}
+```
+
+</details>
+
+Réponse :
+
+```json
+{
+  "fraud_score": 0.7661719798107441,
+  "threshold": 0.2233889225000558,
+  "decision": "review",
+  "model_version": "380a89423d7a"
+}
+```
+
+## Architecture
+
+```mermaid
+flowchart LR
+    B2[("Backblaze B2<br/>données et modèle")]
+    subgraph DVC["Pipeline DVC"]
+        direction LR
+        V[validate] --> S[split] --> T[train] --> E[evaluate] --> R[register]
+        S --> D[drift]
+        T --> D
+    end
+    B2 <-->|dvc pull, dvc push| DVC
+    R --> M[("MLflow")]
+    T -->|modèle et seuil| API["API FastAPI"]
+    API -->|métriques| P[Prometheus] --> G[Grafana]
+    API -.->|journal, si activé| D
+    CI["CI : chaque pull request"] -->|teste| DVC
+    CD["CD : chaque version"] -->|publie l'image| API
+```
+
+| Besoin | Outil | Où |
+|---|---|---|
+| Code et collaboration | Git, GitHub, GitFlow | |
+| Données, modèle et pipeline | DVC, Backblaze B2 | `dvc.yaml`, `params.yaml` |
+| Modèle | scikit-learn, LightGBM | `src/fraud_detection/` |
+| Suivi des expériences | MLflow | `src/fraud_detection/register.py` |
+| API | FastAPI | `api/` |
+| Conteneurs | Docker, docker compose | `Dockerfile*`, `docker-compose*.yml` |
+| Surveillance | Prometheus, Grafana, PSI | `configs/`, `src/fraud_detection/monitoring/` |
+| Sécurité | HMAC, Gitleaks, CodeQL, Trivy, bandit, pip-audit | `src/fraud_detection/security.py`, `.github/workflows/security.yml` |
+| Intégration et livraison continues | GitHub Actions, ghcr.io | `.github/workflows/` |
 
 ## Installation
 
-Python 3.12 ou plus récent.
+Il faut Python 3.12 ou plus récent, et Docker pour la pile complète.
 
 ```powershell
+git clone https://github.com/momomsb/SecMLOps_fraud_detection.git
+cd SecMLOps_fraud_detection
 python -m venv .venv
-.venv\Scripts\activate
+.venv\Scripts\activate          # Linux et macOS : source .venv/bin/activate
 pip install -r requirements-dev.txt -r requirements-api.txt
 pip install -e .
 ```
 
-Vérifier le code avant chaque commit :
+Récupérer ensuite les données et le modèle, de l'une de ces deux façons.
+
+**Membres du groupe**, avec une clé du stockage partagé, saisie une seule fois :
 
 ```powershell
-pytest -q
-ruff check src tests api
-```
-
-## Pipeline DVC
-
-Git suit le code et de petits fichiers d'empreintes (`Base.csv.dvc`, `dvc.lock`). DVC garde les
-données et les modèles correspondants dans son cache et sur un stockage partagé.
-
-```powershell
-dvc pull          # récupère données et modèles (clé nécessaire, voir plus bas)
-dvc repro         # relance uniquement les étapes dont une dépendance a changé
-dvc dag           # affiche le graphe des étapes
-```
-
-Après un `dvc repro` qui a changé des résultats, il faut commiter `dvc.lock` et `reports/` avec le
-code, puis faire `dvc push`. Pour revenir à une ancienne version : `git switch` ou
-`git checkout <commit>`, puis `dvc checkout`.
-
-**Accéder au stockage partagé** : un bucket privé Backblaze B2, déjà déclaré dans `.dvc/config`.
-Chacun saisit une seule fois sa propre clé :
-
-```powershell
-# --local écrit les clés dans .dvc/config.local, qui n'est jamais commité
 dvc remote modify --local storage access_key_id <keyID>
 dvc remote modify --local storage secret_access_key <applicationKey>
 dvc pull
 ```
 
-Ne jamais oublier `--local` : sans cette option, la clé partirait sur GitHub.
+L'option `--local` est indispensable : sans elle, la clé partirait sur GitHub.
 
-Sans clé, il suffit de placer `Base.csv` dans `data/raw/`, puis de lancer `dvc repro`.
+Le modèle partagé est signé. Demander aussi au groupe la clé de signature, la garder hors du dépôt et
+l'indiquer dans chaque nouveau terminal :
 
-**Ajouter une étape** (évaluation, dérive, etc.) : ajouter un bloc dans `dvc.yaml` avec sa commande
-(`cmd`), ses entrées (`deps`, `params`) et ses sorties (`outs`, `metrics`), puis lancer `dvc repro`.
+```powershell
+$env:MODEL_SIGNING_KEY_FILE="C:\chemin\hors-du-depot\model-signing.key"
+```
+
+**Sans clé** : télécharger `Base.csv` depuis
+[Kaggle](https://www.kaggle.com/datasets/sgpjesus/bank-account-fraud-dataset-neurips-2022), le placer
+dans `data/raw/`, puis lancer `dvc repro`, qui recrée le reste. Le modèle obtenu n'est pas signé : pour
+Docker, créer d'abord [sa propre clé](#signer-le-modèle).
+
+## Lancer la pile complète
+
+L'API en conteneur refuse un modèle non signé : `MODEL_SIGNING_KEY_FILE` doit être défini.
+
+```powershell
+docker compose up -d --build
+```
+
+| Service | Adresse | |
+|---|---|---|
+| API | http://localhost:8000/docs | |
+| MLflow | http://localhost:5000 | vide au premier démarrage |
+| Prometheus | http://localhost:9090 | |
+| Grafana | http://localhost:3000 | `admin` / `admin`, à changer avec `GRAFANA_ADMIN_PASSWORD` |
+
+Pour alimenter Grafana avec de vraies demandes du jeu de test (environ deux minutes), puis
+enregistrer le modèle sur le serveur MLflow :
+
+```powershell
+python -m fraud_detection.monitoring.simulate --rows 2000
+
+$env:MLFLOW_TRACKING_URI="http://localhost:5000"
+python -m fraud_detection.register
+Remove-Item Env:MLFLOW_TRACKING_URI     # revenir à la base locale
+```
+
+L'image de l'API contient le modèle présent dans `models/` au moment de la construction : relancer la
+commande avec `--build` après un changement de modèle. `docker compose down` arrête tout.
+
+Depuis la version 0.2.0, MLflow ne tourne plus en root. Un volume créé avant doit changer de
+propriétaire, une seule fois et conteneurs arrêtés (`projet_` est le nom du dossier) :
+
+```powershell
+docker run --rm -v projet_mlflow-data:/mlflow python:3.12-slim chown -R 10001:10001 /mlflow
+```
+
+## Données
+
+Le projet utilise le fichier `Base.csv` du jeu Bank Account Fraud (BAF), publié par Feedzai à NeurIPS
+2022 : 1 million de demandes sur 8 mois, 30 variables anonymisées et environ 1,1 % de fraude. Les
+valeurs manquantes y sont codées par des nombres négatifs.
+
+**Contrôle.** L'étape `validate` vérifie l'empreinte du fichier, les colonnes, les catégories, les
+bornes, les mois présents et le taux de fraude. Une erreur arrête le pipeline, de même qu'une colonne
+ou une catégorie inconnue.
+
+**Découpage par mois.** En production, un modèle juge toujours des demandes futures. Un découpage au
+hasard mélangerait passé et futur, et surestimerait les performances.
+
+| Jeu | Mois | Usage |
+|---|---|---|
+| Entraînement | 0 à 4 | apprendre |
+| Validation | 5 | arrêter l'entraînement au bon moment et choisir le seuil |
+| Test | 6 et 7 | mesurer le résultat final |
 
 ## Modèle
 
-- **Variables** (`features.py`) : les valeurs négatives des colonnes concernées deviennent des NaN,
-  que LightGBM gère nativement ; les catégories sont encodées en one-hot ; `month` et
-  `device_fraud_count` (constante) sont exclues. Ce prétraitement est sauvegardé avec le modèle :
-  l'API n'a rien à refaire.
-- **LightGBM** (`train.py`) : `scale_pos_weight` compense le déséquilibre des classes, et l'early
-  stopping suit l'AUC sur le mois 5.
-- **Seuil de décision** : le plus bas qui garde au plus 5 % de faux positifs sur le mois 5. La
-  contrainte est métier : la banque accepte de vérifier au plus 5 % des clients légitimes. Une
-  demande est signalée si `score >= seuil`.
+**Préparation.** Les valeurs négatives qui signifient « manquant » deviennent des NaN, que LightGBM
+gère directement, et les catégories sont encodées en one-hot. Cette préparation est sauvegardée avec
+le modèle : l'API applique donc exactement la même.
 
-Résultats sur la validation (mois 5), dans `reports/train_metrics.json` :
+**Entraînement.** LightGBM donne dix fois plus de poids aux fraudes, qui sont rares
+(`scale_pos_weight`). L'entraînement s'arrête quand l'AUC ne progresse plus sur le mois 5.
 
-| ROC AUC | PR AUC | Rappel au seuil | FPR au seuil | Seuil |
+**Seuil de décision : 0,2234.** C'est le plus bas qui garde au plus 5 % de faux positifs sur le mois
+5. Cette limite est un choix métier : la banque accepte de vérifier au plus 5 % de ses clients
+légitimes. Le seuil n'est jamais recalculé sur le test.
+
+| Période | ROC AUC | PR AUC | Fraudes détectées | Faux positifs |
 |---|---|---|---|---|
-| 0,896 | 0,181 | 52,6 % | 5,0 % | 0,2234 |
+| Validation, mois 5 | 0,896 | 0,181 | 52,6 % | 5,0 % |
+| Test, mois 6 | 0,889 | 0,167 | 56,3 % | 6,3 % |
+| Test, mois 7 | 0,895 | 0,205 | 56,4 % | 5,0 % |
 
-Ces chiffres sont un peu optimistes, puisque le mois 5 sert aussi à l'early stopping et au choix du
-seuil. La mesure honnête est celle des mois 6 et 7, dans la section suivante.
+**Équité.** Au même seuil, les clients légitimes de 50 ans et plus sont signalés à tort environ trois
+fois plus souvent que les autres.
 
-**Utiliser le modèle** depuis une autre partie du projet :
-
-```python
-import json
-import joblib
-
-model = joblib.load("models/model.joblib")
-meta = json.load(open("models/metadata.json", encoding="utf-8"))
-scores = model.predict_proba(df[meta["input_features"]])[:, 1]
-a_verifier = scores >= meta["threshold"]
-```
-
-Pour changer un hyperparamètre : modifier `params.yaml`, lancer `dvc repro`, puis comparer avec
-`dvc metrics diff`.
-
-## Évaluation
-
-L'étape `evaluate` (`evaluate.py`) mesure le modèle sur les mois 6 et 7, jamais vus à l'entraînement.
-Le seuil est lu dans `models/metadata.json` et n'est pas recalculé : on mesure la décision qui serait
-réellement appliquée en production.
-
-| Période | ROC AUC | PR AUC | Rappel au seuil | FPR au seuil |
-|---|---|---|---|---|
-| Mois 6 et 7 | 0,891 | 0,183 | 56,4 % | 5,7 % |
-| Mois 6 | 0,889 | 0,167 | 56,3 % | 6,3 % |
-| Mois 7 | 0,895 | 0,205 | 56,4 % | 5,0 % |
-
-Le classement reste stable, mais la limite de 5 % de faux positifs, fixée sur le mois 5, est dépassée
-au mois 6.
-
-**Équité selon l'âge** (`reports/fairness.json`) : au même seuil, les clients légitimes de 50 ans et
-plus sont signalés à tort environ 3 fois plus souvent que les autres.
-
-| Groupe | FPR | Rappel |
+| Âge | Faux positifs | Fraudes détectées |
 |---|---|---|
 | Moins de 50 ans | 4,2 % | 49,2 % |
 | 50 ans et plus | 13,2 % | 70,2 % |
 
-```powershell
-dvc metrics show   # métriques de validation et de test
-dvc plots show     # courbes ROC et précision-rappel (page HTML)
-```
-
-## Structure
-
-```
-├── data/raw/                 Base.csv (suivi par DVC)
-├── data/processed/           train, valid, test en parquet (sorties DVC)
-├── models/                   modèle et métadonnées (sorties DVC)
-├── reports/                  rapports et métriques, suivis par git
-├── src/fraud_detection/      code du projet
-├── api/                      API FastAPI
-├── scripts/                  test de l'image Docker avant publication
-├── tests/                    tests unitaires
-├── .github/workflows/        CI et release
-├── Dockerfile*               images de l'API et de MLflow
-├── configs/                  Prometheus et tableau de bord Grafana
-├── docker-compose.yml        API, MLflow, Prometheus et Grafana ensemble
-├── docker-compose.prod.yml   même chose avec l'image publiée par la CD
-├── params.yaml               paramètres du pipeline
-└── dvc.yaml / dvc.lock       pipeline et empreintes de la dernière exécution
-```
-
-## Organisation du travail : GitFlow
-
-| Branche | Rôle | Créée depuis | Fusionnée dans |
-|---|---|---|---|
-| `main` | versions livrées, chacune taguée `vX.Y.Z` | | |
-| `develop` | intégration des fonctionnalités terminées | `main` | |
-| `feature/<nom>` | une fonctionnalité | `develop` | `develop` |
-| `release/<version>` | préparation d'une version | `develop` | `main` et `develop` |
-| `hotfix/<version>` | correctif urgent | `main` | `main` et `develop` |
-
-Règles du groupe :
-
-- pas de commit direct sur `main` ni sur `develop` ;
-- fusion toujours en `--no-ff`, pour que chaque fonctionnalité reste visible dans l'historique ;
-- messages au format [Conventional Commits](https://www.conventionalcommits.org/fr/) :
-  `feat:`, `fix:`, `test:`, `docs:`, `chore:`, `ci:`.
+## Pipeline et expériences
 
 ```powershell
-git switch develop
-git pull
-git switch -c feature/ma-fonctionnalite
-# modifications, commits
-git push -u origin feature/ma-fonctionnalite
-# puis pull request vers develop (et non vers main)
+dvc repro            # relance seulement les étapes dont une dépendance a changé
+dvc metrics show     # métriques de validation et de test
+dvc metrics diff     # écart avec le dernier commit
+dvc plots show       # courbes ROC et précision-rappel
 ```
 
+| Étape | Rôle | Sortie principale |
+|---|---|---|
+| `validate` | contrôler les données | `reports/data_validation.json` |
+| `split` | découper par mois | `data/processed/` |
+| `train` | entraîner et fixer le seuil | `models/`, `reports/train_metrics.json` |
+| `evaluate` | mesurer sur le test, par mois et par âge | `reports/eval_metrics.json`, `reports/fairness.json`, `reports/drift.json` |
+| `register` | enregistrer dans MLflow | `reports/mlflow_run.json` (local) |
+| `drift` | mesurer la dérive | `reports/drift_report.html` |
 
+**Essayer un réglage** : modifier `params.yaml`, lancer `dvc repro`, puis comparer. Pour garder le
+résultat, commiter `params.yaml`, `dvc.lock` et `reports/`, puis lancer `dvc push`. Pour revenir à une
+ancienne version, `git switch` ou `git checkout <commit>`, puis `dvc checkout`.
 
-## Suivi MLflow et registre de modèles
-
-L'étape `register` enregistre chaque entraînement dans MLflow (paramètres, métriques de validation,
-de test et d'équité, rapports, modèle) et ajoute le modèle au registre `baf-fraud-lgbm` :
-
-- `candidate` : la dernière version enregistrée ;
-- `champion` : la version de production, mise à jour seulement si FPR test ≤ 0,06,
-  ROC AUC test ≥ 0,85, ratio FPR par âge ≥ 0,25 et ROC AUC au moins égale à celle du champion actuel.
+**MLflow** garde chaque entraînement : paramètres, métriques, rapports et modèle. Dans son registre,
+`candidate` désigne la dernière version et `champion` celle de production. Une version ne devient
+`champion` que si, sur le test, elle a au plus 6 % de faux positifs, une ROC AUC d'au moins 0,85, un
+écart de faux positifs entre groupes d'âge inférieur à 4 fois (ratio d'au moins 0,25), et fait au moins
+aussi bien que le champion actuel.
 
 ```powershell
-mlflow ui --backend-store-uri sqlite:///mlflow.db      # puis http://127.0.0.1:5000
+mlflow ui --backend-store-uri sqlite:///mlflow.db     # puis http://localhost:5000
 ```
-
-Charger le modèle de production :
-
-    model = mlflow.sklearn.load_model("models:/baf-fraud-lgbm@champion")
 
 ## API
 
-L'API (`api/`) charge le modèle et son seuil au démarrage. Il faut donc avoir fait `dvc pull` ou
-`dvc repro` avant.
-
-```powershell
-uvicorn api.main:app --reload       # puis http://127.0.0.1:8000/docs
-```
-
 | Méthode | Route | Rôle |
 |---|---|---|
-| GET | `/health` | état de l'API et du modèle |
-| GET | `/model-info` | version, seuil, variables et métriques du modèle |
-| POST | `/predict` | score d'une demande et décision `accept` ou `review` |
+| POST | `/predict` | score d'une demande, et décision `accept` ou `review` |
 | POST | `/predict/batch` | même chose pour 1 à 1000 demandes |
-| GET | `/metrics` | métriques au format Prometheus |
+| GET | `/model-info` | version, seuil, variables et métriques du modèle |
+| GET | `/health` | état de l'API |
+| GET | `/metrics` | métriques pour Prometheus |
 
-Une valeur hors bornes ou une catégorie inconnue est refusée (code 422). Chaque prédiction est
-ajoutée à `logs/predictions.jsonl`, jamais commité : date, identifiant de requête, version du modèle
-et décision. Les variables du client et le score n'y figurent que si `API_LOG_FEATURES=true`.
+Une valeur hors bornes ou une catégorie inconnue est refusée (code 422). Au-delà de 120 requêtes de
+prédiction par minute et par adresse IP, l'API répond 429 (réglage : `API_RATE_LIMIT_PER_MINUTE`).
 
-## Docker
+Chaque prédiction est ajoutée à `logs/predictions.jsonl`, jamais commité : date, identifiant de
+requête, version du modèle et décision. Les variables du client et le score n'y figurent que si
+`API_LOG_FEATURES=true`.
 
-L'API refuse un modèle non signé : définir d'abord `MODEL_SIGNING_KEY_FILE` (voir
-[Signer un modèle](#signer-un-modèle-et-démarrer-docker-compose)).
+Pour la lancer sans Docker : `uvicorn api.main:app --reload`.
 
-```powershell
-docker compose up -d --build
-docker compose down                 # arrêter
-```
+## Surveillance
 
-- API : http://localhost:8000/docs
-- MLflow : http://localhost:5000
-- Prometheus : http://localhost:9090
-- Grafana : http://localhost:3000, utilisateur `admin`, mot de passe `admin` par défaut
-  (à changer avec la variable `GRAFANA_ADMIN_PASSWORD`)
+**Le service.** Le tableau de bord Grafana « API fraude » montre l'état de l'API, le nombre de
+demandes, la part à vérifier, les scores et la durée des prédictions.
 
-L'image de l'API contient le modèle présent dans `models/` au moment de la construction : la
-reconstruire après un changement de modèle. Le serveur MLflow démarre vide. Pour y enregistrer le
-modèle actuel :
+**Les données.** Le PSI (Population Stability Index) compare la distribution de chaque variable à
+celle de l'entraînement : moins de 0,1 stable, de 0,1 à 0,25 à surveiller, au-delà dérive.
 
 ```powershell
-$env:MLFLOW_TRACKING_URI="http://localhost:5000"
-python -m fraud_detection.register
-Remove-Item Env:MLFLOW_TRACKING_URI   # revenir à la base locale
+python -m fraud_detection.monitoring.drift                # entraînement contre test
+python -m fraud_detection.monitoring.drift --production   # entraînement contre demandes de l'API
 ```
 
-## Monitoring
+La seconde commande a besoin des variables des demandes : lancer l'API avec
+`$env:API_LOG_FEATURES="true"`.
 
-**Le service, en temps réel.** Prometheus relève `/metrics` sur l'API toutes les 15 secondes. Grafana
-affiche le tableau de bord « Fraude / API fraude » : état de l'API, nombre de demandes, part à
-vérifier, scores et durée des prédictions. Pour l'alimenter avec de vraies demandes du jeu de test :
+Avec `--fail-on-alert`, la commande renvoie le code 1 en cas de dérive. Elle ne le fait pas sous 500
+demandes, car le résultat n'est alors pas fiable.
 
-```powershell
-python -m fraud_detection.monitoring.simulate --rows 2000
-```
-
-**Les données et le modèle, dans la durée.** `monitoring/drift.py` compare chaque variable, et le
-score du modèle, aux mois d'entraînement avec le PSI (Population Stability Index) : moins de 0,1
-stable, de 0,1 à 0,25 à surveiller, au-delà dérive.
-
-```powershell
-dvc repro                                                # mois 0 à 4 contre mois 6 et 7
-python -m fraud_detection.monitoring.drift --production  # contre les demandes reçues par l'API
-```
-
-La seconde commande a besoin des variables des demandes : lancer l'API avec `API_LOG_FEATURES=true`.
-
-Les rapports sont dans `reports/drift_report.html` et `reports/drift_production.html` (ce dernier
-n'est pas commité). Avec `--fail-on-alert`, la commande renvoie le code 1 en cas de dérive, sauf s'il
-y a moins de 500 demandes : le résultat n'est alors pas fiable.
-
-Entre les mois 0 à 4 et les mois 6 et 7, six variables ont dérivé :
+Entre l'entraînement et le test, six variables ont dérivé, mais le score du modèle est resté stable
+(PSI de 0,006), tout comme la ROC AUC. Une dérive indique donc où regarder ; elle n'impose pas à elle
+seule de réentraîner.
 
 | Variable | PSI |
 |---|---|
@@ -292,39 +319,98 @@ Entre les mois 0 à 4 et les mois 6 et 7, six variables ont dérivé :
 | `date_of_birth_distinct_emails_4w` | 0,40 |
 | `credit_risk_score` | 0,26 |
 
-Le score du modèle, lui, est stable (PSI de 0,006), tout comme la ROC AUC (0,896 au mois 5, 0,891 sur
-le test). Une dérive des variables ne suffit donc pas à justifier un réentraînement : elle indique où
-regarder.
+## Sécurité
 
-## Intégration continue
+| Élément | Protection |
+|---|---|
+| Données | empreinte comparée à celle de DVC, colonnes personnelles refusées |
+| Modèle | empreinte SHA-256 et signature HMAC vérifiées avant chaque chargement |
+| API | limite de débit, identifiant de requête, journal minimal et limité en taille |
+| Conteneurs | API et MLflow sans root, en lecture seule, ports ouverts à la machine locale uniquement |
+| Code et dépendances | Gitleaks, CodeQL, Trivy, `bandit`, `pip-audit` et Dependabot |
 
-À chaque push et pull request vers `develop` ou `main`, `ci.yml` lance deux jobs :
+### Signer le modèle
 
-1. **Lint et tests** : `ruff`, `bandit`, `pip-audit` et `pytest` sur des données synthétiques ;
-2. **Données DVC et dvc.lock** : `dvc pull`, scan Trivy des images, tests de l'API avec le vrai
-   modèle (sauf sur les pull requests), puis vérification que `dvc.lock` est à jour (toutes les
-   étapes sauf `register`).
+La même clé, d'au moins 32 octets, sert à signer et à vérifier. Le groupe en partage une seule, gardée
+hors du dépôt. Pour en créer une :
 
-`security.yml` cherche aussi des secrets (Gitleaks) et des failles (CodeQL, Trivy).
+```powershell
+python -c "import secrets, sys; open(sys.argv[1], 'x').write(secrets.token_hex(32))" C:\chemin\hors-du-depot\model-signing.key
+```
 
-Le second job lit les données avec les secrets GitHub `B2_KEY_ID` et `B2_APP_KEY`. Il les garde en
-cache sur GitHub et ne télécharge que les fichiers qui ont changé. Une erreur 403 sur `dvc pull`
-indique en général que le quota quotidien de téléchargement de Backblaze est dépassé.
+Puis signer, dans le même terminal :
 
-## Livraison continue
+```powershell
+$env:MODEL_SIGNING_KEY_FILE="C:\chemin\hors-du-depot\model-signing.key"
+$env:MODEL_REQUIRE_SIGNATURE="true"
+dvc repro --force
+```
 
-Un tag `vX.Y.Z` posé sur `main` déclenche `release.yml` :
+DVC ne suit pas la clé : `--force` est nécessaire à la première signature et à chaque changement de
+clé. Il faut alors mettre à jour le secret GitHub `MODEL_SIGNING_KEY`, sinon la CI échoue.
 
-1. vérifier que le tag est sur `main` et correspond à la version de `pyproject.toml` ;
-2. récupérer avec DVC le modèle de ce commit et construire l'image de l'API ;
-3. démarrer le conteneur et lui envoyer des demandes (`scripts/smoke_test.sh`) ;
-4. publier l'image sur `ghcr.io/momomsb/secmlops_fraud_detection`, avec le numéro de version et
-   `latest` ;
-5. créer la release GitHub avec les rapports du modèle.
+En local, `MODEL_REQUIRE_SIGNATURE` vaut `false` par défaut : un modèle non signé est accepté, mais un
+modèle signé exige toujours la clé.
 
-Si une étape échoue, rien n'est publié ensuite.
+## Intégration et livraison continues
 
-**Livrer une version**, une fois la branche `release/X.Y.Z` fusionnée dans `main` :
+**CI**, à chaque pull request et à chaque fusion dans `develop` ou `main` :
+
+1. `ruff`, `bandit`, `pip-audit` et `pytest` sur des données synthétiques ;
+2. récupération du vrai modèle, scan des images Docker, tests de l'API (après fusion seulement), puis
+   contrôle que `dvc.lock` est à jour.
+
+`security.yml` y ajoute Gitleaks, CodeQL et Trivy, aussi lancés chaque semaine.
+
+Les données sont gardées en cache sur GitHub. Une erreur 403 à leur récupération indique en général
+que le quota quotidien de téléchargement de Backblaze est dépassé. Les clés sont dans les secrets
+GitHub `B2_KEY_ID`, `B2_APP_KEY` et `MODEL_SIGNING_KEY`.
+
+**CD**, à chaque tag `vX.Y.Z` posé sur `main` :
+
+1. contrôle du tag et de la version ;
+2. construction de l'image de l'API avec le modèle de ce commit ;
+3. démarrage du conteneur et envoi de demandes de test ;
+4. publication sur `ghcr.io/momomsb/secmlops_fraud_detection` ;
+5. création de la release GitHub avec les rapports du modèle.
+
+Un échec annule la suite. Pour déployer la version publiée depuis un clone du dépôt, sans Python ni
+DVC, mais avec `MODEL_SIGNING_KEY_FILE` défini :
+
+```powershell
+$env:API_VERSION="0.1.0"     # facultatif : la dernière version par défaut
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+## Contribuer
+
+Le groupe suit GitFlow.
+
+| Branche | Rôle | Créée depuis | Fusionnée dans |
+|---|---|---|---|
+| `main` | versions livrées, chacune avec son tag | | |
+| `develop` | fonctionnalités terminées | `main` | |
+| `feature/<nom>`, `bugfix/<nom>` | une fonctionnalité ou une correction | `develop` | `develop` |
+| `release/<version>` | préparation d'une version | `develop` | `main` et `develop` |
+| `hotfix/<version>` | correctif urgent | `main` | `main` et `develop` |
+
+```powershell
+git switch develop
+git pull
+git switch -c feature/ma-fonctionnalite
+# modifications, puis avant chaque commit :
+pytest -q
+ruff check src tests api
+```
+
+- Toute modification passe par une pull request, avec une CI verte, fusionnée par **Create a merge
+  commit**.
+- Les messages suivent les [Conventional Commits](https://www.conventionalcommits.org/fr/) : `feat:`,
+  `fix:`, `test:`, `docs:`, `ci:`, `chore:`.
+
+**Livrer une version** : préparer `release/X.Y.Z` avec le numéro dans `pyproject.toml` et
+`src/fraud_detection/__init__.py`, et le [journal des versions](CHANGELOG.md). La fusionner dans
+`main`, puis :
 
 ```powershell
 git switch main
@@ -333,73 +419,40 @@ git tag -a vX.Y.Z -m "Version X.Y.Z"
 git push origin vX.Y.Z
 ```
 
-**Déployer la version publiée**, depuis un clone du dépôt, avec Docker mais sans Python ni DVC :
+Fusionner enfin la même branche dans `develop`.
 
-```powershell
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+## Organisation du dépôt
+
+```
+├── src/fraud_detection/
+│   ├── data/                 contrôle, découpage, données synthétiques
+│   ├── monitoring/           dérive et simulation de trafic
+│   ├── features.py           préparation des variables
+│   ├── train.py              entraînement et seuil
+│   ├── evaluate.py           évaluation et équité
+│   ├── security.py           empreinte et signature du modèle
+│   ├── drift.py              dérive calculée pendant l'évaluation
+│   └── register.py           MLflow
+├── api/                      API FastAPI
+├── tests/                    tests
+├── scripts/                  test de l'image Docker avant publication
+├── configs/                  Prometheus et Grafana
+├── data/, models/            fichiers suivis par DVC
+├── reports/                  métriques et rapports
+├── .github/workflows/        CI, CD et contrôles de sécurité
+├── dvc.yaml, dvc.lock        pipeline et empreintes
+└── params.yaml               tous les réglages
 ```
 
-Pour revenir à une version précédente, définir `API_VERSION` (par exemple
-`$env:API_VERSION="0.1.0"`), puis relancer la même commande.
+## Limites et suite
 
-## Configuration des protections SecMLOps
-
-Les contrôles suivants sont déjà actifs. Les éléments marqués « à configurer » dépendent des
-secrets ou de l'infrastructure de votre environnement.
-
-| Protection | Valeur par défaut / configuration |
-|---|---|
-| Validation des données | Le schéma, les valeurs, les catégories et l'intégrité DVC sont vérifiés par `validate`. Aucune configuration supplémentaire n'est nécessaire. |
-| Signature du modèle | Facultative en exécution locale. Définir `MODEL_SIGNING_KEY_FILE` ou `MODEL_SIGNING_KEY` pour signer le modèle ; la clé doit faire au moins 32 octets et les deux variables ne doivent pas être définies simultanément. |
-| Signature obligatoire | `MODEL_REQUIRE_SIGNATURE=false` par défaut en local. Passer à `true` pour refuser les modèles non signés. Docker Compose l'impose déjà. |
-| Limitation de débit API | 120 prédictions/minute/IP. Pour un lancement hors Compose, `API_RATE_LIMIT_PER_MINUTE` permet de changer cette valeur. Elle est définie à `120` dans `docker-compose.yml`. |
-| Dérive et promotion | Les seuils PSI et d'équité/promotion sont configurables dans `params.yaml` (`evaluation.drift_psi_threshold`, `mlflow.promotion.min_age_fpr_ratio`). |
-| Journal de l'API | Sans variables client ni score par défaut. `API_LOG_FEATURES=true` les ajoute, pour mesurer la dérive en production. |
-| Accès DVC | Les identifiants B2 doivent rester dans `.dvc/config.local`, configuré avec `dvc remote modify --local` ; ne pas les commiter. |
-
-### Signer un modèle et démarrer Docker Compose
-
-Utilisez un fichier de clé hors du dépôt, contenant la clé partagée par les environnements qui
-doivent vérifier le même modèle. Définissez-la avant l'entraînement et conservez-la pour l'API :
-
-```powershell
-$env:MODEL_SIGNING_KEY_FILE = "C:\chemin\hors-du-depot\model-signing.key"
-$env:MODEL_REQUIRE_SIGNATURE = "true"
-dvc repro --force
-```
-
-Le secret n'est pas suivi par DVC : après une première signature ou une rotation de clé, le
-`--force` est nécessaire pour régénérer le modèle et les étapes aval. Ne créez pas une clé
-différente par développeur pour vérifier un artefact partagé.
-
-Compose exige le chemin du fichier secret sur la machine hôte. Dans la même fenêtre PowerShell :
-
-```powershell
-if (-not (Test-Path $env:MODEL_SIGNING_KEY_FILE)) {
-    throw "Le fichier de clé HMAC est introuvable."
-}
-docker compose config
-docker compose up --build -d
-Invoke-RestMethod http://127.0.0.1:8000/health
-```
-
-L'erreur « `MODEL_SIGNING_KEY_FILE` is missing » de `docker compose config` signifie que cette
-variable n'a pas été définie dans le terminal courant. L'API n'a pas d'authentification ; les ports
-Compose sont liés à `127.0.0.1`. En production, configurer HTTPS/proxy et un limiteur distribué.
-
-MLflow ne tourne plus en root. Un volume `mlflow-data` créé avant ce changement doit changer de
-propriétaire, une seule fois, conteneurs arrêtés (le préfixe `projet_` est le nom du dossier) :
-
-```powershell
-docker run --rm -v projet_mlflow-data:/mlflow python:3.12-slim chown -R 10001:10001 /mlflow
-```
-
-### Secrets CI et limites à configurer
-
-Dans les secrets GitHub Actions, définir `B2_KEY_ID` et `B2_APP_KEY` pour l'accès au remote DVC,
-ainsi que `MODEL_SIGNING_KEY` avec la même valeur que la clé utilisée pour signer le modèle.
-Ne jamais inscrire ces valeurs dans le dépôt ou dans un fichier versionné.
-
-Le chiffrement au repos du bucket doit être activé côté Backblaze. La limitation de l'API est en
-mémoire et par processus ; elle ne remplace pas un limiteur distribué. La détection PSI signale un
-changement de distribution mais ne constitue pas une détection d'attaque adversariale.
+- **Équité** : l'écart de faux positifs selon l'âge est mesuré, mais pas corrigé. Pistes : un seuil
+  par groupe, ou un modèle sans la variable d'âge.
+- **Seuil** : fixé sur le mois 5, il dépasse la limite de 5 % au mois 6. Il faudrait le réajuster
+  régulièrement.
+- **Sécurité** : l'API et MLflow n'ont pas d'authentification, et sont donc réservés à un usage local.
+  Un déploiement public demanderait aussi HTTPS et une limite de débit partagée entre serveurs.
+- **Signature** : la clé qui vérifie le modèle permet aussi de le signer. Une signature asymétrique
+  éviterait de partager ce secret avec chaque utilisateur de l'image.
+- **Déploiement** : l'image est publiée automatiquement, mais son installation sur un serveur reste
+  manuelle.
