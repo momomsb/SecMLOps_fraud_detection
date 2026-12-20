@@ -25,7 +25,8 @@ réellement une fraude, alors que la fraude ne représente que 1,4 % des demande
 
 ## Essayer l'API
 
-Avec Docker, sans rien installer d'autre :
+Avec Docker, sans rien installer d'autre (la 0.1.0 est la dernière version qui démarre sans la clé de
+signature du groupe) :
 
 ```powershell
 docker run --rm -p 127.0.0.1:8000:8000 ghcr.io/momomsb/secmlops_fraud_detection:0.1.0
@@ -378,7 +379,7 @@ Un échec annule la suite. Pour déployer la version publiée depuis un clone du
 DVC, mais avec `MODEL_SIGNING_KEY_FILE` défini :
 
 ```powershell
-$env:API_VERSION="0.1.0"     # facultatif : la dernière version par défaut
+$env:API_VERSION="0.2.0"     # facultatif : la dernière version par défaut
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
